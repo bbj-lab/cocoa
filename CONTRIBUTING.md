@@ -10,9 +10,11 @@ software, and we want everyone to feel welcome.
 Start with the [README](README.md) and the
 [documentation](https://cocoa-tokenizer.readthedocs.io). The
 [MIMIC-IV demo](docs/recipes/mimic-iv-demo.md) runs the whole pipeline on public
-data and is the quickest way to see what each stage does. [CLAUDE.md](CLAUDE.md)
+data and is the quickest way to see what each stage does. [AGENTS.md](AGENTS.md)
 maps the codebase and its conventions, for human contributors as well as coding
-agents. New to pull requests? See
+agents. Most agents read it on their own (Claude Code through
+[CLAUDE.md](CLAUDE.md)); if yours doesn't, point it there. New to pull requests?
+See
 [GitHub flow](https://docs.github.com/en/get-started/using-github/github-flow).
 
 ## What we're looking for
@@ -71,7 +73,7 @@ As you work:
   worked with a released version, and lacks a key you add, must give the same
   output as before. Read a new key with `cfg.get(key, fallback)`, where the
   fallback reproduces the old behavior, and add a test showing it does. The
-  Conventions section of [CLAUDE.md](CLAUDE.md) spells out the full rule.
+  Conventions section of [AGENTS.md](AGENTS.md) spells out the full rule.
 - Update the [user guide](docs/guide/) (which documents every config key), the
   [CLI reference](docs/api/cli.md) (every flag: paste a changed command's
   `COLUMNS=75 cocoa <command> --help` into its block), the

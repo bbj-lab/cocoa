@@ -27,7 +27,7 @@ SHIPPED = {
 }
 
 # keys the shipped defaults define, and that a user config is therefore able
-# to *lose* by omitting them; see the "config resolution" note in CLAUDE.md
+# to *lose* by omitting them; see the "config resolution" note in AGENTS.md
 DEFAULT_ONLY_KEYS = {
     "collation": (
         "group_id",

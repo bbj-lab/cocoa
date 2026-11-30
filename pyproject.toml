@@ -63,6 +63,24 @@
     build-backend = "setuptools.build_meta"
     requires      = [ "setuptools>=77" ]
 
+[tool.coverage.run]
+    branch      = true
+    source_pkgs = [ "cocoa" ]
+
+[tool.coverage.report]
+    # the __main__ blocks self-test against local real data, which ci lacks
+    exclude_also = [ 'if __name__ == "__main__":' ]
+
+[tool.pytest.ini_options]
+    addopts = [
+        "--import-mode=importlib",
+        "--strict-config",
+        "--strict-markers",
+    ]
+    log_level = "INFO"
+    pythonpath = [ "src", "tests" ]
+    testpaths = [ "tests" ]
+
 [tool.ruff]
     extend-exclude = [ "*.md" ]
     line-length    = 88
@@ -92,20 +110,8 @@
         "cocoa.assets" = [ "*.css", "*.html", "*.js", "*.svg", "fonts/*.otf" ]
         "cocoa.config" = [ "*.yaml" ]
 
-[tool.pytest.ini_options]
-    addopts = [
-        "--import-mode=importlib",
-        "--strict-config",
-        "--strict-markers",
-    ]
-    log_level = "INFO"
-    pythonpath = [ "src", "tests" ]
-    testpaths = [ "tests" ]
+[tool.tombi.extensions."tombi-toml/pyproject".lint.rules]
+    invalid-email-display-name = "off"
 
-[tool.coverage.run]
-    branch      = true
-    source_pkgs = [ "cocoa" ]
-
-[tool.coverage.report]
-    # the __main__ blocks self-test against local real data, which ci lacks
-    exclude_also = [ 'if __name__ == "__main__":' ]
+[tool.tombi.schema]
+    enabled = false

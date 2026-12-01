@@ -8,8 +8,13 @@ Guidance for coding agents (and humans) working in this repository.
 driven entirely by YAML config, that turns raw event tables (originally
 electronic health records) into tokenized timelines for training and evaluating
 generative sequence models. Companion projects in the same lab:
-[cotorra](https://github.com/bbj-lab/cotorra) (trainer) and coreopsis. Each stage
-is a `Configurable` with a shipped default config in
+[cotorra](https://github.com/bbj-lab/cotorra) (trainer, which reads these
+outputs) and coreopsis. User-facing reference (data formats, every flag and
+config key) lives in the user guide ([docs/guide/](docs/guide/)) and the CLI
+reference ([docs/api/cli.md](docs/api/cli.md)); this file covers working on the
+code.
+
+Each stage is a `Configurable` with a shipped default config in
 [src/cocoa/config/](src/cocoa/config/), and data flows stage to stage through
 files in `--processed-data-home`:
 
@@ -52,6 +57,7 @@ cocoa <stage> ... n_bins=5 '~key'         # trailing overrides edit single keys 
 cocoa pipeline ... tokenization.n_bins=5  # in pipeline, each key names its stage
 cocoa winnow -p <processed-data-home> -o <dir>  # winnowed files go to <dir>
 cocoa combine-datasets <dir> <dir> ... -o <output-dir>
+cocoa --version                           # cocoa, python, and each dependency
 # One subject's timeline, or the vocabulary given no id; serves on 127.0.0.1:8765
 cocoa visualize [<subject-id>] -p <processed-data-home> [--open | -e out.html]
 
@@ -74,8 +80,11 @@ CLIF-like raw data, and [tests/conftest.py](tests/conftest.py) builds from it a
 session-scoped `pipeline` fixture (collate → tokenize → winnow once, on the
 shipped defaults), a per-test `runner` that reruns stages with overridden configs
 in a tmp dir, and the helpers several test files share. When you change behavior,
-add or update a test first.
+add or update a test first; run the suite locally before committing.
 
+- `pythonpath` (in [pyproject.toml](pyproject.toml)) puts `src` ahead of
+  site-packages so tests always exercise the working tree, even beside a stale
+  installed cocoa; don't drop it.
 - Beyond the fixtures, no test may depend on a shipped config carrying
   dataset-specific items (a lane, a prefix name, a code description); such a test
   writes its own config, like `VIZ_CFG` in
@@ -90,7 +99,8 @@ add or update a test first.
   a local processed dataset (`./processed/mimic/`, or the public
   `./processed/demo/` built by
   [docs/recipes/mimic-iv-demo.md](docs/recipes/mimic-iv-demo.md)); run
-  `python -m cocoa.tokenizer` and the like.
+  `python -m cocoa.tokenizer` and the like. Coverage skips them, as CI lacks the
+  data; leave them.
 
 CI ([tests.yml](.github/workflows/tests.yml)) runs pytest weekly and on each push
 and pull request that touches more than [joss-submission/](joss-submission/), on
@@ -98,10 +108,11 @@ Python 3.11–3.15 and once more on 3.11 with each dependency at its lowest allo
 version. Keep the matrix in step with `requires-python`, keep `after_n_builds` in
 [codecov.yml](codecov.yml) equal to its size, and raise a floor in
 [pyproject.toml](pyproject.toml) when code needs a newer dependency or the lowest
-job fails. Coverage goes to Codecov by OIDC and is informational only. Comments
-in tests.yml and pyproject.toml explain the per-version exceptions (deepdiff 9.1
-on 3.15, the `demo` extra left out on 3.15 and in the lowest job, and that
-extra's `duckdb<2` cap).
+job fails. Coverage goes to Codecov by OIDC (no token) and is informational only:
+don't add a threshold or make the upload required. Comments in tests.yml and
+pyproject.toml explain the per-version exceptions (deepdiff 9.1 on 3.15, the
+`demo` extra left out on 3.15 and in the lowest job, and that extra's `duckdb<2`
+cap).
 
 ## Architecture notes
 
@@ -172,16 +183,26 @@ extra's `duckdb<2` cap).
   URLs) so that an export can be sent on. `TimelinePdf` and `VocabularyPdf` port
   `timeline.js` and `vocabulary.js`, so a change to a page's payload or drawing
   needs the matching change in its pdf.
+- **cotorra reads these outputs too** (its AGENTS.md's **Inputs** lists what):
+  `tokens_times.parquet`, `subject_splits.parquet`, `tokenizer.yaml`'s `lookup`
+  (with `BOS` and `EOS`), the `{split}_for_inference.parquet` columns
+  (`tokens_past`, `s_elapsed_past`, `<TOKEN>_past`/`_future`), and `meds.parquet`
+  for its tsfresh baseline. Its tests push synthetic data through the released
+  cocoa it installs, so a renamed file or column breaks it only after a release;
+  change it there too.
 
 ## Conventions
 
 - **Style**: ruff, line length 88, double quotes, LF,
-  `skip-magic-trailing-comma`, lint set `E,F,I`. Files open with
-  `#!/usr/bin/env python3` and a short lowercase module docstring; docstrings are
-  terse and lowercase, like the code around them. Prettier wraps the Markdown
-  ([.prettierrc.toml](.prettierrc.toml)); it would merge a callout's
-  `> [!TYPE] title` line into the text below, so wrap callouts in
-  `<!-- prettier-ignore-start -->` and `<!-- prettier-ignore-end -->`.
+  `skip-magic-trailing-comma`, lint set `E,F,I`, first-party `cocoa` and
+  `cotorra`. Files open with `#!/usr/bin/env python3` and a short lowercase
+  module docstring; docstrings are terse and lowercase, like the code around
+  them. Markdown, YAML, TOML, and JSON go through prettier (`proseWrap: always`,
+  width 81, 100 for YAML, 4-space tabs in Markdown) and taplo
+  ([.prettierrc.toml](.prettierrc.toml), [.taplo.toml](.taplo.toml)). Prettier
+  would merge a callout's `> [!TYPE] title` line into the text below, so wrap
+  callouts in `<!-- prettier-ignore-start -->` and
+  `<!-- prettier-ignore-end -->`.
 - **Type hints**: hint a new function's parameters and return (`-> None` too)
   where the hints come out short, readable, and accurate; if they'd sprawl or
   need a `cast`, a `# type: ignore`, or reshaped code (no type checker runs
@@ -195,13 +216,19 @@ extra's `duckdb<2` cap).
   since, must work exactly as it did then; a `-c` config never picks up a new key
   from the shipped default. Anything unreleased (on a branch or an unpublished
   tag) can change freely. `pip index versions cocoa-tokenizer` lists the
-  releases, and `git grep <key> v<version> -- src/` shows whether one had a key.
-  For anything released:
+  releases, `git grep <key> v<version> -- src/` shows whether one had a key, and
+  `git merge-base --is-ancestor <commit> v<version>` whether it had a commit. For
+  anything released:
     - read a new key with `cfg.get(key, fallback)`, where the fallback reproduces
       the previous behavior, whatever the shipped default sets; never `cfg.key`
-      or `cfg["key"]`, which raise on a missing key.
+      or `cfg["key"]`, which raise on a missing key. In a block, use
+      `(cfg.get("block") or {}).get(key, fallback)`: an empty block parses to
+      `None`.
     - don't rename a key, repurpose it, or change what a value means; if a key
-      has to change, keep accepting the old spelling.
+      has to change, keep accepting the old spelling (as the winnower does
+      `horizon_s`). Warn about a deprecated one with a `FutureWarning`, since
+      Python hides `DeprecationWarning`.
+    - fixing a key to do what its docs say isn't a break.
     - the `cfg` block saved in `tokenizer.yaml` is a config too, and copies from
       released versions outlive their code. Its readers (`from_yaml`, the
       winnower, the visualizer) must fall back to what the tokenizer did when it
@@ -215,17 +242,25 @@ extra's `duckdb<2` cap).
   `claimed` in [tests/test_configurable.py](tests/test_configurable.py). **New
   CLI commands** go in [cli.py](src/cocoa/cli.py) as typer commands printing with
   `rich`, mirroring the existing timing and output-path messages.
-- **Versions are CalVer** `YY.M.patch`, released as signed tags `vYY.M.patch`
-  (26.6.0 was the first on PyPI; `v26.4.0` and `v26.6.3` never shipped). Pushing
-  one runs [publish.yml](.github/workflows/publish.yml), which publishes to PyPI
-  and TestPyPI only if the tag is `v` + `version`, points to the commit built,
-  and is signed with burkh4rt's pinned key. Never build and upload by hand.
+- **Logging** in a stage goes through `self.logger` (the `Logger` each
+  `Configurable` holds), not `print`.
+- **Versions are CalVer** `YY.M.patch`, released as signed tags `vYY.M.patch`;
+  `__version__` comes from package metadata (26.6.0 was the first on PyPI;
+  `v26.4.0` and `v26.6.3` never shipped). Pushing one runs
+  [publish.yml](.github/workflows/publish.yml), which publishes to PyPI and
+  TestPyPI by trusted publishing (OIDC), with Sigstore attestations, only if the
+  tag is `v` + `version`, points to the commit built, and is signed with
+  burkh4rt's key pinned in `RELEASE_KEY`. Never build and upload by hand. PyPI
+  refuses direct URL requirements (`name @ git+…`), even in extras, so keep every
+  requirement to a package on PyPI.
 - **Keep docs in sync with behavior**: the guide ([docs/guide/](docs/guide/),
   which documents every config key), the recipes ([docs/recipes/](docs/recipes/),
-  the primary user docs, each with a `nav` entry), the API pages
-  ([docs/api/](docs/api/); [cli.md](docs/api/cli.md) pastes each command's
+  the primary user docs, each with a `nav` entry and linking the guide
+  relatively, `../guide/<page>.md`), the API pages ([docs/api/](docs/api/);
+  [cli.md](docs/api/cli.md) pastes each command's
   `COLUMNS=75 cocoa <command> --help`), the README, and the shipped configs. The
-  README is the PyPI description, so its links into the docs are absolute, and
+  README is the PyPI description, so its links into the docs are absolute
+  (`https://cocoa-tokenizer.readthedocs.io/latest/…`), and
   [docs/index.md](docs/index.md) includes its sections between
   `<!-- --8<-- [start:<name>] -->` and `[end:<name>]` markers (the build fails if
   one goes missing).
@@ -241,7 +276,7 @@ extra's `duckdb<2` cap).
 - Never commit anything under `data-raw/` or `processed/`: real patient data
   (gitignored, and symlinked to shared storage on HPC). Nor put it in an issue, a
   pull request, or a screenshot, including the visualizer's exports of a real
-  subject.
+  subject. `.venv/`, `dist/`, `build/`, and `site/` are generated.
 - Editing a shipped `src/cocoa/config/*.yaml` changes every user's defaults;
   usually you want a separate config passed with `-c`.
 - Install with pip (`uv pip` works too). The repo keeps no `uv.lock`, so don't
@@ -253,14 +288,15 @@ extra's `duckdb<2` cap).
   differs from its source in `is_training`. A `default_timezone` or
   `default_time_unit` mismatch, which no yaml records, surfaces as a polars
   `SchemaError`.
-- [zensical.toml](zensical.toml) is taplo-formatted like `pyproject.toml`; taplo
-  sorts keys between blank lines and comments, so a key's comment goes inline or
-  above its table. Zensical silently skips plugins it lacks (so far
-  `git-revision-date-localized`, leaving the footer's "Last updated" empty), and
-  its `.cache/` misses dependency upgrades: run `zensical build --clean` after
-  one.
+- [zensical.toml](zensical.toml) is taplo-formatted like `pyproject.toml`
+  (4-space indents); taplo sorts keys between blank lines and comments, so a
+  key's comment goes inline or above its table. Zensical silently skips plugins
+  it lacks (so far `git-revision-date-localized`, leaving the footer's "Last
+  updated" empty), and its `.cache/` misses dependency upgrades: run
+  `zensical build --clean` after one.
 - [docs/index.md](docs/index.md) wraps the README's `intro` in a `.hero` whose
   title, badges paragraph, and tagline blockquote
   [extra.css](docs/stylesheets/extra.css) centers, so keep them in that order.
-  cotorra's docs share the stylesheet, overrides, and theme settings, so a change
-  to how one site looks goes to the other too.
+  The stylesheet paints the `modern` theme in UChicago colors and hides every
+  page's table of contents. cotorra's docs share the stylesheet, overrides, and
+  theme settings, so a change to how one site looks goes to the other too.

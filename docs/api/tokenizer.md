@@ -49,7 +49,8 @@ in order:
    config's `default_timezone`.
 3. [`bin_data`][cocoa.tokenizer.Tokenizer.bin_data] — discretize numeric values
    into quantile bins (`Q0`, `Q1`, …) using cut points learned by
-   [`get_bins`][cocoa.tokenizer.Tokenizer.get_bins].
+   [`get_bins`][cocoa.tokenizer.Tokenizer.get_bins], leaving unbinned the values
+   of a code without them, as one with no value in the training split.
 4. [`insert_time_spacers`][cocoa.tokenizer.Tokenizer.insert_time_spacers] —
    optionally insert `TIME//…` tokens encoding the gap between consecutive
    instants, each at the later instant and ahead of the events there.

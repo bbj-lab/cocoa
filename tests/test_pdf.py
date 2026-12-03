@@ -1137,6 +1137,31 @@ def test_a_transferred_vocabulary_says_so(runner, pipeline):
     assert defined(texts[k])["Learned"] == "on another dataset, applied here"
 
 
+def test_an_appended_vocabulary_lists_the_words_its_training_split_lacks(
+    runner, pipeline, tmp_path
+):
+    """
+    appending keeps words that this training split never has, at a count of 0,
+    one of them a binned word whose code got no bins here; the words table lists
+    them with their bins and counts, in a pdf set like any learned vocabulary's
+    """
+    n = len(pipeline.vocab)
+    extra = {"VTL//quokka_rate_Q3": n, "LAB-RES//emu": n + 1}
+    base = write_cfg(tmp_path / "base.yaml", {"lookup": {**pipeline.vocab, **extra}})
+    dest = runner.seed_collated()
+    runner.tokenize(processed=dest, append_to_vocabulary=base)
+    data = vocabulary_pdf(vocabulary_of(dest))
+    assert check_structure(data) == len(page_texts(data))
+    check_layout(data)
+    texts = runs(data)
+    assert "transferred" not in [r.text for r in texts[0][:4]]
+    k = heading(texts, "Words")[0]
+    assert [r.text for r in column(texts[k:], "Word")][-2:] == list(extra)
+    assert [r.text for r in column(texts[k:], "Bin", "right")][-1] == "Q3"
+    counts = [r.text for r in column(texts[k:], "Training count", "right")]
+    assert counts[-2:] == ["0", "0"]
+
+
 def test_prefixes_are_listed_with_their_lanes_and_training_tokens(pipeline, lanes_cfg):
     p = vocabulary_of(pipeline.path, lanes_cfg)
     data = vocabulary_pdf(p)

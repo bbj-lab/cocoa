@@ -147,11 +147,17 @@ class Tokenizer(Configurable):
         return self.bins
 
     def bin_data(self, df: pl.LazyFrame) -> pl.LazyFrame:
-        """discretize numeric values with learned cut points"""
+        """
+        discretize numeric values with learned cut points, leaving unbinned the
+        values of a code without them, as one no training value had
+        """
         return (
             df.join(self.get_bins(df).lazy(), on="code", how="left")
             .with_columns(
-                pl.when(pl.col("numeric_value").is_finite())
+                pl.when(
+                    pl.col("numeric_value").is_finite()
+                    & pl.col("break_1").is_not_null()  # the code has cut points
+                )
                 .then(
                     pl.concat_str(
                         pl.lit("Q"),

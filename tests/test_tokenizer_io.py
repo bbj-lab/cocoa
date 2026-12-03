@@ -587,21 +587,27 @@ MEDS_SCHEMA = {
 }
 
 
-def _train_on(runner, codes: list) -> pathlib.Path:
-    """a collated dir whose one subject, S0, in training, has `codes` an hour apart"""
+def _train_on(runner, codes: list, held_out: list = ()) -> pathlib.Path:
+    """
+    a collated dir whose subject in training, S0, has `codes`, and whose held-out
+    subject, S1, has the events `held_out`, an hour apart, each event a code or
+    a (code, numeric value) pair
+    """
     dest = runner.dir()
     start = datetime.datetime(2024, 1, 1, tzinfo=datetime.timezone.utc)
+    events = [("S0", e) for e in codes] + [("S1", e) for e in held_out]
     pl.DataFrame(
         [
-            ("S0", start + datetime.timedelta(hours=h), code, None, None)
-            for h, code in enumerate(codes)
+            (sid, start + datetime.timedelta(hours=h), *pair, None)
+            for h, (sid, e) in enumerate(events)
+            for pair in [e if isinstance(e, tuple) else (e, None)]
         ],
         schema=MEDS_SCHEMA,
         orient="row",
     ).write_parquet(dest / "meds.parquet")
-    pl.DataFrame({"subject_id": ["S0"], "split": ["train"]}).write_parquet(
-        dest / "subject_splits.parquet"
-    )
+    pl.DataFrame(
+        {"subject_id": ["S0", "S1"], "split": ["train", "held_out"]}
+    ).write_parquet(dest / "subject_splits.parquet")
     return dest
 
 
@@ -696,6 +702,33 @@ def test_appending_keeps_a_given_word_however_scant(runner):
         "UNK",
         "EOS",
     ]
+
+
+@pytest.mark.parametrize(
+    "base,words",
+    [
+        ({"VTL//x_Q0": 1, "VTL//x_Q7": 2}, ["UNK", "UNK"]),
+        ({"VTL//x_Q0": 1, "VTL//x": 2}, ["VTL//x", "VTL//x"]),
+    ],
+    ids=["binned-words-alone", "bare-code-too"],
+)
+def test_appending_leaves_the_values_of_a_code_without_bins_here_unbinned(
+    runner, base, words
+):
+    """
+    a code that the training split never gives a value gets no bins, so its
+    values elsewhere stay unbinned, however large: never its lowest bin, which
+    a vocabulary appended to can hold, but its bare code, if that's a word
+    """
+    held_out = [("VTL//x", 999.0), ("VTL//x", -999.0)]
+    dest = _train_on(runner, ["VTL//y"], held_out=held_out)
+    runner.tokenize(
+        processed=dest,
+        append_to_vocabulary=_vocabulary(runner.root / "base.yaml", base),
+    )
+    p = Processed(dest, None)
+    assert "VTL//x" not in dict(p.tokenizer_yaml.bins)
+    assert p.timeline("S1") == ["BOS", *words, "EOS"]
 
 
 def test_appending_learns_its_bins_under_its_own_config(

@@ -138,7 +138,8 @@ cap).
   scant or unseen (count `0`), and numbers new words alphabetically after its
   largest token. Without it the base is `{UNK: 0}`, which gives the plain lookup.
   cotorra sizes its embeddings by `len(lookup)`, so a lookup must stay gapless; a
-  cocoa-written one is, and appending keeps it so.
+  cocoa-written one is, `read_lookup` refuses a base that isn't, and appending
+  keeps it so.
 - **Read `tokenizer.yaml` with `load_yaml`/`parse_yaml`, never a bare
   `OmegaConf.load`/`create`**: from omegaconf 2.4 those refuse over 10,000 nodes,
   and each word takes four. Tests padded by `pad_vocabulary` hold readers to it.

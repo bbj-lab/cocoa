@@ -301,7 +301,8 @@ class Tokenizer(Configurable):
     def read_lookup(path: pathlib.Path | str) -> pl.DataFrame:
         """
         the vocabulary of the tokenizer.yaml at `path`, to append to: its lookup
-        from words to tokens, with UNK as 0 whether listed or not
+        from words to tokens, with UNK as 0 whether listed or not; its tokens must
+        run from 0 without a gap, as cotorra sizes a model by the number of words
         """
         data = load_yaml(pathlib.Path(path).expanduser().resolve())
         if data.get("lookup") is None:
@@ -310,6 +311,11 @@ class Tokenizer(Configurable):
         if words["UNK"] != 0 or len(set(words.values())) < len(words):
             raise ValueError(
                 f"{path}'s lookup must give UNK token 0, and each word its own token"
+            )
+        if max(words.values()) != len(words) - 1:
+            raise ValueError(
+                f"{path}'s lookup must number its words 0 to {len(words) - 1}, "
+                "without gaps"
             )
         return pl.DataFrame(
             {"to_tokenize": list(words), "token": list(words.values())},

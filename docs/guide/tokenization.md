@@ -140,8 +140,10 @@ at 2, and numbers the new words `BOS`, `EOS`, and `c` 3, 4, and 5; `UNK` stays 0
   unused, and its values tokenize as the code alone. Words match only as spelled,
   so use the same `fused`, `n_bins`, spacers, and clocks as the tokenizer
   appended to, or few of its words will recur.
-- Only the `lookup` of the `tokenizer.yaml` is read, so any yaml whose `lookup`
-  gives each word its own token will do, provided `UNK`, if listed, is `0`.
+- Only the `lookup` of the `tokenizer.yaml` is read, so any yaml will do whose
+  `lookup` numbers its words 1, 2, 3, and so on, each its own token and none
+  skipped, with `UNK`, if listed, at `0`. A lookup with a gap is refused, since a
+  model sized by the number of words would have no room for its last tokens.
 - It can't be combined with `--tokenizer-home`, which applies a tokenizer instead
   of learning one.
 

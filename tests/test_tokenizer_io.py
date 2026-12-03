@@ -775,8 +775,17 @@ def test_appending_reads_a_vocabulary_past_omegaconfs_yaml_node_limit(
         ({"UNK": 3, "a": 1}, "must give UNK token 0"),
         ({"a": 0, "b": 1}, "must give UNK token 0"),
         ({"a": 1, "b": 1}, "each word its own token"),
+        ({"a": 1, "c": 3}, "number its words 0 to 2, without gaps"),
+        ({"UNK": 0, "a": 2, "b": 3}, "number its words 0 to 2, without gaps"),
     ],
-    ids=["untrained", "unk-not-zero", "word-at-zero", "shared-token"],
+    ids=[
+        "untrained",
+        "unk-not-zero",
+        "word-at-zero",
+        "shared-token",
+        "gap-between-words",
+        "gap-after-unk",
+    ],
 )
 def test_appending_refuses_a_vocabulary_it_cannot_keep(tmp_path, lookup, msg):
     """it says so on construction, before reading any data"""

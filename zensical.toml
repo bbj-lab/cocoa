@@ -37,8 +37,8 @@
 
     [project.theme]
         custom_dir = "overrides"
-        favicon = "svg/emoji_u2615.svg"
-        features = [
+        favicon    = "svg/emoji_u2615.svg"
+        features   = [
             "navigation.instant",
             "navigation.tracking",
             "navigation.tabs",
@@ -50,9 +50,9 @@
             "toc.follow",
             "search.highlight",
         ]
-        font = false # gotham, which extra.css self-hosts
-        logo = "svg/emoji_u2615.svg"
-        variant = "modern"
+        font       = false  # gotham, which extra.css self-hosts
+        logo       = "svg/emoji_u2615.svg"
+        variant    = "modern"
 
         # extra.css defines the custom colors
         [project.theme.palette]

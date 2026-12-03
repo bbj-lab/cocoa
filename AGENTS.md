@@ -207,12 +207,13 @@ cap).
   `skip-magic-trailing-comma`, lint set `E,F,I`, first-party `cocoa` and
   `cotorra`. Files open with `#!/usr/bin/env python3` and a short lowercase
   module docstring; docstrings are terse and lowercase, like the code around
-  them. Markdown, YAML, TOML, and JSON go through prettier (`proseWrap: always`,
-  width 81, 100 for YAML, 4-space tabs in Markdown) and taplo
-  ([.prettierrc.toml](.prettierrc.toml), [.taplo.toml](.taplo.toml)). Prettier
-  would merge a callout's `> [!TYPE] title` line into the text below, so wrap
-  callouts in `<!-- prettier-ignore-start -->` and
-  `<!-- prettier-ignore-end -->`.
+  them. Markdown, YAML, and JSON go through prettier (`proseWrap: always`, width
+  81, 100 for YAML, 4-space tabs in Markdown;
+  [.prettierrc.toml](.prettierrc.toml)), and TOML through tombi's VS Code
+  extension (`[tool.tombi]` in [pyproject.toml](pyproject.toml); `tombi format`,
+  on PyPI, does the same in the repo). Prettier would merge a callout's
+  `> [!TYPE] title` line into the text below, so wrap callouts in
+  `<!-- prettier-ignore-start -->` and `<!-- prettier-ignore-end -->`.
 - **Type hints**: hint a new function's parameters and return (`-> None` too)
   where the hints come out short, readable, and accurate; if they'd sprawl or
   need a `cast`, a `# type: ignore`, or reshaped code (no type checker runs
@@ -298,12 +299,13 @@ cap).
   differs from its source in `is_training`. A `default_timezone` or
   `default_time_unit` mismatch, which no yaml records, surfaces as a polars
   `SchemaError`.
-- [zensical.toml](zensical.toml) is taplo-formatted like `pyproject.toml`
-  (4-space indents); taplo sorts keys between blank lines and comments, so a
-  key's comment goes inline or above its table. Zensical silently skips plugins
-  it lacks (so far `git-revision-date-localized`, leaving the footer's "Last
-  updated" empty), and its `.cache/` misses dependency upgrades: run
-  `zensical build --clean` after one.
+- [zensical.toml](zensical.toml) is tombi-formatted like `pyproject.toml`
+  (4-space indents). tombi sorts keys only where a schema asks, and
+  `[tool.tombi.schema]` turns schemas off, so keep a table's keys alphabetical by
+  hand. Zensical silently skips plugins it lacks (so far
+  `git-revision-date-localized`, leaving the footer's "Last updated" empty), and
+  its `.cache/` misses dependency upgrades: run `zensical build --clean` after
+  one.
 - [docs/index.md](docs/index.md) wraps the README's `intro` in a `.hero` whose
   title, badges paragraph, and tagline blockquote
   [extra.css](docs/stylesheets/extra.css) centers, so keep them in that order.

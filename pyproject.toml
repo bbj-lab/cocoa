@@ -1,13 +1,13 @@
 [project]
-    authors = [
+    authors         = [
         { name = "Michael C. Burkhart, Luke Solo, Inhyeok Lee, S'Khaja Charles, Elizabeth Geena Woo, Vaishvik Chaudhari, Hanna Hieromnimon, William Parker, & Brett K. Beaulieu-Jones" },
     ]
-    classifiers = [
+    classifiers     = [
         "Intended Audience :: Science/Research",
         "Natural Language :: English",
         "Programming Language :: Python :: 3",
     ]
-    dependencies = [
+    dependencies    = [
         "deepdiff>=6.6",
         # deepdiff 9.1 pins cachebox<6, which has no 3.15 wheels and won't build there
         "deepdiff!=9.1.*; python_version >= '3.15'",
@@ -18,8 +18,8 @@
         "rich>=13.8",
         "typer>=0.26",
     ]
-    description = "a configurable collator and tokenizer"
-    keywords = [
+    description     = "a configurable collator and tokenizer"
+    keywords        = [
         "data collation",
         "electronic health records",
         "event stream data",
@@ -29,12 +29,12 @@
         "machine learning",
         "tokenization",
     ]
-    license = "MIT"
-    license-files = [ "LICEN[CS]E.*" ]
-    name = "cocoa-tokenizer"
-    readme = { file = "README.md", content-type = "text/markdown" }
+    license         = "MIT"
+    license-files   = [ "LICEN[CS]E.*" ]
+    name            = "cocoa-tokenizer"
+    readme          = { file = "README.md", content-type = "text/markdown" }
     requires-python = ">=3.11"
-    version = "26.11.2"
+    version         = "26.11.2"
 
     [project.scripts]
         cocoa = "cocoa.cli:main"
@@ -45,7 +45,7 @@
         Repository    = "https://github.com/bbj-lab/cocoa"
 
     [project.optional-dependencies]
-        all = [ "cocoa-tokenizer[dev,docs,test]" ]
+        all  = [ "cocoa-tokenizer[dev,docs,test]" ]
         # the mimic-iv demo, as clif tables, for `cocoa get-demo`; clifpy 2.1.0 calls
         # a relation's fetchone(), which duckdb 2.0 removed, and doesn't cap duckdb
         demo = [ "clifpy>=2.1", "duckdb<2" ]
@@ -72,14 +72,14 @@
     exclude_also = [ 'if __name__ == "__main__":' ]
 
 [tool.pytest.ini_options]
-    addopts = [
+    addopts    = [
         "--import-mode=importlib",
         "--strict-config",
         "--strict-markers",
     ]
-    log_level = "INFO"
+    log_level  = "INFO"
     pythonpath = [ "src", "tests" ]
-    testpaths = [ "tests" ]
+    testpaths  = [ "tests" ]
 
 [tool.ruff]
     extend-exclude = [ "*.md" ]
@@ -112,6 +112,15 @@
 
 [tool.tombi.extensions."tombi-toml/pyproject".lint.rules]
     invalid-email-display-name = "off"
+
+[tool.tombi.format.rules]
+    array-bracket-space-width       = 1
+    indent-sub-tables               = true
+    indent-table-key-value-pairs    = true
+    indent-width                    = 4
+    key-value-equals-sign-alignment = true
+    line-ending                     = "lf"
+    line-width                      = 80
 
 [tool.tombi.schema]
     enabled = false

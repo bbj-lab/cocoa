@@ -47,10 +47,10 @@ authors:
       orcid: 0000-0002-6700-1468
       affiliation: 1
 affiliations:
-    - name: University of Chicago, Chicago, U.S.A. # comp sci venues typically drop dept names
+    - name: University of Chicago, U.S.A. # comp sci venues typically drop dept names
       index: 1
       ror: 024mw5h28
-    - name: Rush University, Chicago, U.S.A. # to match
+    - name: Rush University, U.S.A. # to match
       index: 2
       ror: 01k9xac83
 date: 25 November 2026

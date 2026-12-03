@@ -187,7 +187,9 @@ cap).
   fused bin by its uppercase `_Q<n>`, which relies on values being lowercased, so
   a change to binning, to which values bins learn from, or to code normalization
   needs the same change in `Visualizer.get_values`, `get_histograms`, and
-  `FUSED_BIN`. Pages stay self-contained (fonts and icon inlined, no external
+  `FUSED_BIN`, while still matching timelines binned the old way (`get_payload`
+  finds the values that releases through 26.11.2 binned `Q0` for a code without
+  cut points). Pages stay self-contained (fonts and icon inlined, no external
   URLs) so that an export can be sent on. `TimelinePdf` and `VocabularyPdf` port
   `timeline.js` and `vocabulary.js`, so a change to a page's payload or drawing
   needs the matching change in its pdf.

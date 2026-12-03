@@ -148,7 +148,7 @@ class Visualizer(Configurable):
 
     def get_values(
         self, subject_id: str, unit: Literal["ms", "us", "ns"]
-    ) -> collections.defaultdict[tuple[int, str, int], list[float]] | None:
+    ) -> collections.defaultdict[tuple[int, str, int | None], list[float]] | None:
         """
         the subject's numeric values from meds.parquet, keyed by (epoch in `unit`,
         code, bin), the bin None for a code without cut points, for timelines
@@ -380,7 +380,12 @@ class Visualizer(Configurable):
             epochs = uniq["t"].dt.epoch(unit).to_list()
             for e in events:  # tokens of one (instant, code, bin) are interchangeable
                 if e["kind"] == "event":
-                    key = (epochs[e["time"]], codes[e["code"]]["code"], e["bin"])
+                    c = codes[e["code"]]
+                    # a code without cut points leaves its values unbinned, but
+                    # releases through 26.11.2 binned them Q0, which an unfused
+                    # timeline holds as the shared Q0 word after the code
+                    b = None if c["breaks"] is None and e["bin"] == 0 else e["bin"]
+                    key = (epochs[e["time"]], c["code"], b)
                     if found.get(key):
                         e["value"] = finite(found[key].pop(0))
             if any(e["value"] is not None for e in events):

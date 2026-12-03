@@ -369,6 +369,46 @@ def test_values_from_meds_match_values_in_tokens(runner, pipeline):
     assert n > 0
 
 
+@pytest.mark.parametrize("fused", [True, False])
+def test_an_unbinned_value_comes_from_meds_as_tokens_would_carry_it(runner, fused):
+    """
+    a code that training gives no values has no cut points, so its values
+    elsewhere stay unbinned; the page finds such a value in meds.parquet for its
+    unbinned event, as include_numeric_values would carry it in the tokens
+    """
+    at = [
+        datetime.datetime(2024, 1, 1, h, tzinfo=datetime.timezone.utc)
+        for h in range(11)
+    ]
+    meds = pl.DataFrame(
+        [("S0", at[0], "VTL//x", None)]
+        + [("S0", at[v], "VTL//y", float(v)) for v in range(1, 11)]
+        + [("S1", at[0], "VTL//x", 5.0)],
+        schema={
+            "subject_id": pl.String,
+            "time": pl.Datetime("us", "UTC"),
+            "code": pl.String,
+            "numeric_value": pl.Float32,
+        },
+        orient="row",
+    ).with_columns(text_value=pl.lit(None, pl.String))
+    splits = pl.DataFrame({"subject_id": ["S0", "S1"], "split": ["train", "held_out"]})
+    for numeric, source in ((False, "meds"), (True, "tokens")):
+        dest = runner.dir()
+        meds.write_parquet(dest / "meds.parquet")
+        splits.write_parquet(dest / "subject_splits.parquet")
+        cfg = default_cfg("tokenization")
+        runner.tokenize(
+            processed=dest,
+            cfg={**cfg, "fused": fused, "include_numeric_values": numeric},
+        )
+        p = Visualizer(processed_data_home=dest).get_payload("S1")
+        ev = p["events"]
+        x = [i for i, c in enumerate(ev["code"]) if p["codes"][c]["code"] == "VTL//x"]
+        assert [(ev["bin"][i], ev["value"][i]) for i in x] == [(None, 5.0)]
+        assert p["meta"]["value_source"] == source
+
+
 def test_events_carry_their_hours_to_end_time_where_the_tokens_do(runner, pipeline):
     """as include_hours_to_end_time writes them, for the page's tooltips"""
     assert "hours_to_end_time" not in pipeline.tokens_times.columns  # shipped default

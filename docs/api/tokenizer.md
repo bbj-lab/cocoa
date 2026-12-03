@@ -49,7 +49,8 @@ in order:
    config's `default_timezone`.
 3. [`bin_data`][cocoa.tokenizer.Tokenizer.bin_data] — discretize numeric values
    into quantile bins (`Q0`, `Q1`, …) using cut points learned by
-   [`get_bins`][cocoa.tokenizer.Tokenizer.get_bins].
+   [`get_bins`][cocoa.tokenizer.Tokenizer.get_bins], leaving unbinned the values
+   of a code without them, as one with no value in the training split.
 4. [`insert_time_spacers`][cocoa.tokenizer.Tokenizer.insert_time_spacers] —
    optionally insert `TIME//…` tokens encoding the gap between consecutive
    instants, each at the later instant and ahead of the events there.
@@ -69,6 +70,12 @@ dataset can be **frozen** (`is_training=False`) and applied to another — see t
 [Tokenizer Transfer](../recipes/tokenizer-transfer.md) recipe. Its config is
 frozen too: `from_yaml` uses the saved config as written, read-only, without
 merging in the loading tokenizer's config, its overrides, or the shipped default.
+
+To learn a new tokenizer that keeps a trained one's tokens instead, pass its
+`tokenizer.yaml` as `append_to_vocabulary` (`--append-to-vocabulary` on the
+command line): its words keep their tokens, words new to it take the tokens after
+them, and the config, bins, and counts are this tokenizer's own (see
+[Appending to a vocabulary](../guide/tokenization.md#appending-to-a-vocabulary)).
 
 <!-- prettier-ignore-start -->
 !!! tip "It behaves like a mapping"

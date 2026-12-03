@@ -13,7 +13,7 @@ from typing import Any
 import polars as pl
 from omegaconf import OmegaConf
 
-from cocoa.configurable import Configurable, parse_yaml
+from cocoa.configurable import Configurable, load_yaml, parse_yaml
 
 
 class Tokenizer(Configurable):
@@ -30,6 +30,7 @@ class Tokenizer(Configurable):
         tokenization_cfg: pathlib.Path | str | None = None,
         processed_data_home: pathlib.Path | str | None = None,
         is_training: bool = True,
+        append_to_vocabulary: pathlib.Path | str | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(tokenization_cfg, **kwargs)
@@ -40,6 +41,13 @@ class Tokenizer(Configurable):
         self.bins: pl.DataFrame | None = None
         self.subject_splits: pl.LazyFrame | None = None
         self.lookup: pl.DataFrame | None = None
+        # the vocabulary of the tokenizer.yaml appended to, whose words keep their
+        # tokens in the lookup learned here
+        self.base_lookup: pl.DataFrame | None = (
+            self.read_lookup(append_to_vocabulary)
+            if append_to_vocabulary is not None
+            else None
+        )
         self.is_training = is_training
         self.created_dttm = (
             datetime.datetime.now(zoneinfo.ZoneInfo("America/Chicago"))
@@ -139,11 +147,17 @@ class Tokenizer(Configurable):
         return self.bins
 
     def bin_data(self, df: pl.LazyFrame) -> pl.LazyFrame:
-        """discretize numeric values with learned cut points"""
+        """
+        discretize numeric values with learned cut points, leaving unbinned the
+        values of a code without them, as one no training value had
+        """
         return (
             df.join(self.get_bins(df).lazy(), on="code", how="left")
             .with_columns(
-                pl.when(pl.col("numeric_value").is_finite())
+                pl.when(
+                    pl.col("numeric_value").is_finite()
+                    & pl.col("break_1").is_not_null()  # the code has cut points
+                )
                 .then(
                     pl.concat_str(
                         pl.lit("Q"),
@@ -233,10 +247,14 @@ class Tokenizer(Configurable):
         )
 
     def get_lookup(self, pt: pl.LazyFrame) -> pl.DataFrame:
-        """create mapping from vocabulary to integer tokens on training data"""
+        """
+        create mapping from vocabulary to integer tokens on training data; the
+        words of a vocabulary appended to keep their tokens, and words new to it
+        take the tokens after its last
+        """
         if self.lookup is None:
             assert self.is_training, "Lookup table must be learned during training"
-            lookup = (
+            counts = (
                 pt.join(  # restrict to training data
                     self.subject_splits.filter(pl.col("split") == "train"),
                     on="subject_id",
@@ -246,29 +264,63 @@ class Tokenizer(Configurable):
                 .group_by("to_tokenize")
                 .len()
                 .rename({"len": "count"})
+                .collect()
             )
+            base = (
+                self.base_lookup
+                if self.base_lookup is not None
+                else pl.DataFrame(
+                    {"to_tokenize": ["UNK"], "token": [0]},
+                    schema={"to_tokenize": pl.String, "token": pl.UInt32},
+                )
+            )  # UNK is 0
+            new = counts.join(base, on="to_tokenize", how="anti")
             if (mn_ct := self.cfg.get("min_training_ct", -1) or 0) > 0:
-                lookup = lookup.filter(
+                new = new.filter(
                     (pl.col("count") >= mn_ct)
                     | pl.col("to_tokenize").str.contains(
                         r"^(?:BOS$|EOS$|CLCK//|TIME//)"
                     )  # don't drop these even if scant
                 )
-            lookup = (
-                lookup.filter(pl.col("to_tokenize") != "UNK")  # UNK is 0
-                .sort("to_tokenize")  # tokens are assigned alphabetically
-                .with_row_index("token", offset=1)
+            new = (
+                new.sort("to_tokenize")  # tokens are assigned alphabetically
+                .with_row_index("token", offset=base["token"].max() + 1)
                 .select("to_tokenize", "token", "count")
             )
-            unk_row = pl.LazyFrame(
-                {
-                    "to_tokenize": ["UNK"],
-                    "token": pl.Series([0], dtype=pl.UInt32),
-                    "count": pl.Series([None], dtype=pl.UInt32),
-                }
+            kept = base.join(
+                counts, on="to_tokenize", how="left", validate="1:1"
+            ).with_columns(
+                count=pl.when(pl.col("to_tokenize") != "UNK").then(
+                    pl.col("count").fill_null(0)
+                )
             )
-            self.lookup = pl.concat([unk_row, lookup]).collect()
+            self.lookup = pl.concat([kept, new]).sort("token")
         return self.lookup
+
+    @staticmethod
+    def read_lookup(path: pathlib.Path | str) -> pl.DataFrame:
+        """
+        the vocabulary of the tokenizer.yaml at `path`, to append to: its lookup
+        from words to tokens, with UNK as 0 whether listed or not; its tokens must
+        run from 0 without a gap, as cotorra sizes a model by the number of words
+        """
+        data = load_yaml(pathlib.Path(path).expanduser().resolve())
+        if data.get("lookup") is None:
+            raise ValueError(f"{path} has no vocabulary (lookup) to append to")
+        words = {"UNK": 0, **dict(data.lookup)}
+        if words["UNK"] != 0 or len(set(words.values())) < len(words):
+            raise ValueError(
+                f"{path}'s lookup must give UNK token 0, and each word its own token"
+            )
+        if max(words.values()) != len(words) - 1:
+            raise ValueError(
+                f"{path}'s lookup must number its words 0 to {len(words) - 1}, "
+                "without gaps"
+            )
+        return pl.DataFrame(
+            {"to_tokenize": list(words), "token": list(words.values())},
+            schema={"to_tokenize": pl.String, "token": pl.UInt32},
+        )
 
     def get_priority(self) -> pl.DataFrame:
         """fetch ordering for sorting cotemporaneous codes"""

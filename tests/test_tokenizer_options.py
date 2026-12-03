@@ -104,17 +104,22 @@ MEDS_SCHEMA = {
 }
 
 
-def tokenize_meds(runner, events: list, **overrides) -> Processed:
+def tokenize_meds(runner, events: list, held_out=(), **overrides) -> Processed:
     """
     tokenize (subject_id, time, code) rows, each optionally with a numeric value,
-    written to meds.parquet in order
+    written to meds.parquet in order, their subjects all in training but those
+    `held_out`
     """
     dest = runner.dir()
     pl.DataFrame(
         [(*e, *[None] * (5 - len(e))) for e in events], schema=MEDS_SCHEMA, orient="row"
     ).write_parquet(dest / "meds.parquet")
+    subjects = sorted({e[0] for e in events})
     pl.DataFrame(
-        {"subject_id": sorted({e[0] for e in events}), "split": "train"}
+        {
+            "subject_id": subjects,
+            "split": ["held_out" if s in held_out else "train" for s in subjects],
+        }
     ).write_parquet(dest / "subject_splits.parquet")
     runner.tokenize(processed=dest, cfg=tok_cfg(**overrides))
     return Processed(dest, None)
@@ -303,6 +308,28 @@ def test_n_bins_two_splits_at_the_median(runner):
     )
     assert p.tokenizer_yaml.bins["VTL//hr"] == [pytest.approx(30.0)]
     assert read(p)[0] == ["BOS"] + [f"VTL//hr_Q{q}" for q in (0, 0, 1, 1, 1)] + ["EOS"]
+
+
+@pytest.mark.parametrize("fused", [True, False])
+def test_a_value_of_a_code_without_cut_points_is_left_unbinned(runner, fused):
+    """
+    a code that training sees only without values gets no cut points, so a value
+    it has elsewhere stays unbinned, its bare code, fused or not: not the lowest
+    bin, AAA//x_Q0, a word never learned, nor AAA//x and the Q0 codes share
+    """
+    p = tokenize_meds(
+        runner,
+        [
+            ("S0", utc(2024, 1, 1, 0), "AAA//x"),
+            *[("S0", utc(2024, 1, 1, v), "AAA//y", float(v)) for v in range(1, 11)],
+            ("S1", utc(2024, 1, 1, 0), "AAA//x", 5.0),
+        ],
+        held_out={"S1"},
+        fused=fused,
+    )
+    assert "AAA//x" not in dict(p.tokenizer_yaml.bins)
+    assert ("AAA//y_Q0" if fused else "Q0") in p.vocab
+    assert p.timeline("S1") == ["BOS", "AAA//x", "EOS"]
 
 
 def test_a_single_bin_is_refused(runner):

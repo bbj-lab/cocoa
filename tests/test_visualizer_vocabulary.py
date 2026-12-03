@@ -422,6 +422,34 @@ def test_a_transferred_vocabulary_says_so_and_keeps_its_training_counts(
     assert dict(zip(p["words"]["word"], p["words"]["count"])) == pipeline.counts
 
 
+def test_an_appended_vocabulary_counts_the_words_its_training_split_lacks_as_0(
+    runner, pipeline, tmp_path
+):
+    """
+    appending keeps words that this training split never has, at a count of 0,
+    one of them a binned word whose code got no bins here: the page lists them,
+    adds them to their prefixes, and draws as a vocabulary learned here
+    """
+    n = len(pipeline.vocab)
+    extra = {"VTL//quokka_rate_Q3": n, "LAB-RES//emu": n + 1}
+    base = write_cfg(tmp_path / "base.yaml", {"lookup": {**pipeline.vocab, **extra}})
+    dest = runner.seed_collated()
+    runner.tokenize(processed=dest, append_to_vocabulary=base)
+    v = Visualizer(processed_data_home=dest)
+    p = v.get_vocabulary_payload()
+    w = p["words"]
+    assert dict(zip(w["word"], w["count"])) == {
+        **pipeline.counts,
+        **dict.fromkeys(extra, 0),
+    }
+    assert w["bin"][w["word"].index("VTL//quokka_rate_Q3")] == 3
+    assert "VTL//quokka_rate" in {c["code"] for c in p["codes"]}
+    assert "VTL//quokka_rate" not in binned_of(p)
+    assert sum(x["words"] for x in p["prefixes"]) == n + 2
+    assert p["meta"]["is_training"] is True
+    assert DATA.search(v.render_vocabulary())
+
+
 def test_a_vocabulary_from_26_6_draws_without_training_counts(pipeline, tmp_path):
     """before 26.9.1, tokenizer.yaml had no counts; before 26.9.0, times were naive"""
     legacy = as_written_by_26_6(pipeline.path, tmp_path)

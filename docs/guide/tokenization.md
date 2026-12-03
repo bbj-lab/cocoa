@@ -13,7 +13,9 @@
 >
 > With `--tokenizer-home` (`-t`) pointing at a `tokenizer.yaml`, it applies that
 > tokenizer instead of learning one, as in the
-> [tokenizer transfer recipe](../recipes/tokenizer-transfer.md).
+> [tokenizer transfer recipe](../recipes/tokenizer-transfer.md). With
+> `--append-to-vocabulary` pointing at one, it learns a tokenizer that keeps that
+> one's tokens (see [Appending to a vocabulary](#appending-to-a-vocabulary)).
 <!-- prettier-ignore-end -->
 
 The tokenizer consumes the collated parquet output and converts events into
@@ -35,7 +37,9 @@ Tokenization is driven by its own YAML config (the package ships a default; see
 that specifies:
 
 - `n_bins` — number of quantile bins for numeric values (`10`, deciles, in the
-  shipped config).
+  shipped config). A code with no numeric value in the training split gets no
+  bins, so its values in the other splits stay unbinned and tokenize as the code
+  alone.
 - `fused` — whether to fuse the code, binned value, and text value into a single
   token (`true`, the default) or keep them as separate tokens (`false`).
 - `include_numeric_values` — whether to include raw numeric values alongside
@@ -44,7 +48,9 @@ that specifies:
   split to earn a place in the vocabulary. `0` (the default) disables the
   threshold and keeps every word seen while training. Raise it to prune the long
   tail of one-off codes. Structural tokens (`BOS`, `EOS`, and any `CLCK//` or
-  `TIME//` tokens) are exempt and always learned.
+  `TIME//` tokens) are exempt and always learned, and so are the words of an
+  appended vocabulary, which keep their tokens however rare (see
+  [Appending to a vocabulary](#appending-to-a-vocabulary)).
 - `include_hours_to_end_time` — whether to include, alongside tokens, the
   fractional hours from each token to its subject's `end_time` as recorded in
   `subject_splits.parquet` (`false` by default). Values count down toward the end
@@ -106,6 +112,41 @@ clocks:
     …
 ```
 
+## Appending to a vocabulary
+
+To learn a tokenizer that keeps the tokens of one learned before, such as the one
+a model was trained with, pass that tokenizer's `tokenizer.yaml` with
+`--append-to-vocabulary`:
+
+```sh
+cocoa tokenize -p processed/demo \
+    --append-to-vocabulary processed/other/tokenizer.yaml
+```
+
+Every word of its vocabulary keeps its token, and the words new to it, learned on
+this training split as usual, take the tokens after its last, in alphabetical
+order. Appended to a vocabulary that gives `a` token 1 and `b` token 2, a
+training split whose one timeline holds `a`, `c`, `c`, `a` keeps `a` at 1 and `b`
+at 2, and numbers the new words `BOS`, `EOS`, and `c` 3, 4, and 5; `UNK` stays 0.
+
+- The words appended to stay in the vocabulary however rarely this training split
+  has them: `min_training_ct` drops only new words, and a word the split never
+  has keeps its token with a count of `0`, so it tokenizes as itself, not as
+  `UNK`, wherever it turns up in the tuning or held-out data.
+- Only the vocabulary carries over. The config is this run's (the shipped default
+  or `-c`, with any overrides), and bins are learned afresh, so a binned word
+  like `VTL//heart_rate_Q3` keeps its token but may now span other values. A code
+  this training split gives no numeric value gets no bins, so its binned words go
+  unused, and its values tokenize as the code alone. Words match only as spelled,
+  so use the same `fused`, `n_bins`, spacers, and clocks as the tokenizer
+  appended to, or few of its words will recur.
+- Only the `lookup` of the `tokenizer.yaml` is read, so any yaml will do whose
+  `lookup` numbers its words 1, 2, 3, and so on, each its own token and none
+  skipped, with `UNK`, if listed, at `0`. A lookup with a gap is refused, since a
+  model sized by the number of words would have no room for its last tokens.
+- It can't be combined with `--tokenizer-home`, which applies a tokenizer instead
+  of learning one.
+
 ## Outputs
 
 - `tokens_times.parquet` gives one row per subject, ordered by when each timeline
@@ -139,7 +180,7 @@ clocks:
     (`BOS`), token 105 to the end-of-sequence token (`EOS`), and the tokens in
     between correspond to the subject's clinical events in chronological order
     (with ties broken by the configured `ordering`). In fused mode each event is
-    a single token; in unfused mode an event with a numeric value becomes two
+    a single token; in unfused mode an event with a binned value becomes two
     tokens (code + quantile bin).
 
 - `tokenizer.yaml` is a plain yaml file that contains information about the

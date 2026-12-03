@@ -132,6 +132,14 @@ cap).
   config as written and read-only, never merged with a default, `-c` config,
   overrides, or kwargs, so a key it lacks falls back through `cfg.get` as it did
   when saved. It adds only a missing `fused`, as `false`.
+- **`--append-to-vocabulary`** (`append_to_vocabulary`) learns a tokenizer as
+  usual but keeps the tokens of another `tokenizer.yaml`'s `lookup`, all that
+  `Tokenizer.read_lookup` reads: `get_lookup` keeps each of its words, however
+  scant or unseen (count `0`), and numbers new words alphabetically after its
+  largest token. Without it the base is `{UNK: 0}`, which gives the plain lookup.
+  cotorra sizes its embeddings by `len(lookup)`, so a lookup must stay gapless; a
+  cocoa-written one is, `read_lookup` refuses a base that isn't, and appending
+  keeps it so.
 - **Read `tokenizer.yaml` with `load_yaml`/`parse_yaml`, never a bare
   `OmegaConf.load`/`create`**: from omegaconf 2.4 those refuse over 10,000 nodes,
   and each word takes four. Tests padded by `pad_vocabulary` hold readers to it.

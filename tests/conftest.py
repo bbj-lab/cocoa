@@ -212,11 +212,13 @@ class Runner:
         cfg=None,
         processed: pathlib.Path = None,
         tokenizer_home: pathlib.Path = None,
+        append_to_vocabulary: pathlib.Path = None,
         **kwargs,
     ) -> Tokenizer:
         tokenizer = Tokenizer(
             tokenization_cfg=self.cfg_path("tokenization", cfg),
             processed_data_home=processed if processed is not None else self.dir(),
+            append_to_vocabulary=append_to_vocabulary,
         )
         if tokenizer_home is not None:
             tokenizer = tokenizer.load(tokenizer_home)

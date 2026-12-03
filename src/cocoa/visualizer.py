@@ -151,7 +151,8 @@ class Visualizer(Configurable):
     ) -> collections.defaultdict[tuple[int, str, int], list[float]] | None:
         """
         the subject's numeric values from meds.parquet, keyed by (epoch in `unit`,
-        code, bin), for timelines tokenized without include_numeric_values
+        code, bin), the bin None for a code without cut points, for timelines
+        tokenized without include_numeric_values
         """
         f = self.processed_data_home / "meds.parquet"
         if not f.exists():
@@ -168,8 +169,14 @@ class Visualizer(Configurable):
         )
         found = collections.defaultdict(list)
         for t, code, v in df.iter_rows():
-            # binned as the tokenizer bins: the number of breaks at or below v
-            b = sum(x is not None and x <= v for x in self.bins.get(code) or ())
+            # binned as the tokenizer bins: the number of breaks at or below v, if
+            # the code has any; if not, it leaves v unbinned
+            breaks = self.bins.get(code)
+            b = (
+                None
+                if breaks is None
+                else sum(x is not None and x <= v for x in breaks)
+            )
             found[(t, code, b)].append(v)
         return found
 
@@ -372,7 +379,7 @@ class Visualizer(Configurable):
         if values is None and (found := self.get_values(subject_id, unit)):
             epochs = uniq["t"].dt.epoch(unit).to_list()
             for e in events:  # tokens of one (instant, code, bin) are interchangeable
-                if e["kind"] == "event" and e["bin"] is not None:
+                if e["kind"] == "event":
                     key = (epochs[e["time"]], codes[e["code"]]["code"], e["bin"])
                     if found.get(key):
                         e["value"] = finite(found[key].pop(0))

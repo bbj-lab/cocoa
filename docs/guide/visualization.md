@@ -24,9 +24,10 @@ only reads what they wrote there. For a timeline, it:
    each token with `tokenizer.yaml` into its code, quantile bin, and text value.
 2. Looks up the subject's split, start and end times, and pass-through columns in
    `subject_splits.parquet`.
-3. Finds the numeric value behind each binned token: in the `numeric_values`
-   column if the tokenizer wrote one, or else in `meds.parquet`, binned again
-   with the tokenizer's cutpoints to match each value to its token.
+3. Finds the numeric value behind each token that has one: in the
+   `numeric_values` column if the tokenizer wrote one, or else in `meds.parquet`,
+   binned again with the tokenizer's cutpoints (or left unbinned, for a code
+   without them, as the tokenizer leaves it) to match each value to its token.
 4. Groups codes into lanes by their prefix, one row of the timeline per lane.
 5. Optionally marks where the winnower split the timeline into past and future,
    and which outcome tokens it flagged, from `{split}_for_inference.parquet`.
@@ -192,8 +193,11 @@ Below the vocabulary's size, the page has five tabs:
   training values fall in it, and the word they tokenize to.
 - Words: every word, with its token, lane, bin, text value, and training count,
   and how many words training saw only once or fewer than 10 times, which can
-  help in choosing `min_training_ct`. Click a word of a binned code to see its
-  bins.
+  help in choosing `min_training_ct`. Under a `min_training_ct`, it says that
+  words rarer than that became `UNK`, which holds for all but the words of an
+  [appended vocabulary](tokenization.md#appending-to-a-vocabulary): those keep
+  their tokens however rare, even at a count of `0`. Click a word of a binned
+  code to see its bins.
 - Prefixes: each prefix, with its lane, its words, codes, and binned codes, and
   its share of the training tokens.
 - Timelines: what `cocoa tokenize --verbose` reports, for each split and for all

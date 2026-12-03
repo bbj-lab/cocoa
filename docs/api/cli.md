@@ -170,19 +170,26 @@ Each command's `--help`:
 │                         it if need be, and ~key deletes one             │
 ╰─────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ───────────────────────────────────────────────────────────────╮
-│    --tokenization-config  -c      <path>  Tokenization configuration    │
-│                                           file (overrides default)      │
-│ *  --processed-data-home  -p      <str>   Processed data directory      │
-│                                           [required]                    │
-│    --tokenizer-home       -t      <str>   Load a previously learned     │
-│                                           tokenizer from this           │
-│                                           tokenizer.yaml file (reuses   │
-│                                           its frozen config,            │
-│                                           vocabulary, and bins)         │
-│    --verbose              -v              Verbose logging for tokenize; │
-│                                           this may cause memory issues  │
-│                                           with large datasets           │
-│    --help                 -h              Show this message and exit.   │
+│    --tokenization-config   -c      <path>  Tokenization configuration   │
+│                                            file (overrides default)     │
+│ *  --processed-data-home   -p      <str>   Processed data directory     │
+│                                            [required]                   │
+│    --tokenizer-home        -t      <str>   Load a previously learned    │
+│                                            tokenizer from this          │
+│                                            tokenizer.yaml file (reuses  │
+│                                            its frozen config,           │
+│                                            vocabulary, and bins)        │
+│    --append-to-vocabulary          <str>   Learn a tokenizer that       │
+│                                            extends the vocabulary of    │
+│                                            this tokenizer.yaml file:    │
+│                                            its words keep their tokens, │
+│                                            and new words take the       │
+│                                            tokens after them            │
+│    --verbose               -v              Verbose logging for          │
+│                                            tokenize; this may cause     │
+│                                            memory issues with large     │
+│                                            datasets                     │
+│    --help                  -h              Show this message and exit.  │
 ╰─────────────────────────────────────────────────────────────────────────╯
 ```
 

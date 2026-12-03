@@ -78,6 +78,12 @@ CLIF tables.
     earlier training hospitalization had, such as the infusion
     `MED-CTS//octreotide` and the ventilator mode `RESP//pressure_control`.
 
+    To give such codes tokens of their own while every earlier word keeps its
+    token, pass `--append-to-vocabulary` in place of `--tokenizer-home` (see
+    [Appending to a vocabulary](../guide/tokenization.md#appending-to-a-vocabulary)).
+    That learns the later patients a tokenizer of their own, bins included, so
+    the two halves no longer tokenize alike, as step 5 needs.
+
 4. Proceed as usual:
 
     ```sh

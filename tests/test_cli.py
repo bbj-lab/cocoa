@@ -261,6 +261,7 @@ HELP_TEXT = {
             "vocabulary",
             "--tokenizer-home",
             "-t",
+            "--append-to-vocabulary",
             "Config overrides",
         ),
         ("--raw-data-home", "--collation-config"),
@@ -284,7 +285,7 @@ HELP_TEXT = {
             "--raw-data-home",
             "Config overrides",
         ),
-        ("--tokenizer-home",),
+        ("--tokenizer-home", "--append-to-vocabulary"),
     ),
     "combine-datasets": (
         ("Combine multiple processed datasets", "--output-data-dir", "-o"),
@@ -755,6 +756,55 @@ def test_tokenizer_home_uses_the_saved_config_as_written(runner, pipeline_run, v
     assert OmegaConf.load(dest / "tokenizer.yaml").cfg == old.cfg
     assert lookup_of(dest) == lookup_of(pipeline_run.path)
     assert bins_of(dest) == bins_of(pipeline_run.path)
+
+
+def test_append_to_vocabulary_keeps_the_tokens_of_the_vocabulary_given(runner):
+    """
+    learned on the full collation, a tokenizer appended to a subset's
+    vocabulary keeps every token of it, numbers its other words after them,
+    and takes overrides as any learned tokenizer does
+    """
+    cfg = default_cfg("collation")
+    cfg["entries"] = [e for e in cfg["entries"] if e["prefix"] in {"SEX", "VTL", "AGE"}]
+    cfg_path = write_cfg(runner.root / "subset_collation.yaml", cfg)
+    subset = runner.dir()
+    assert (
+        run("collate", "-c", cfg_path, "-r", runner.raw.root, "-p", subset).exit_code
+        == 0
+    )
+    assert run("tokenize", "-p", subset).exit_code == 0
+    base = lookup_of(subset)
+
+    dest = runner.seed_collated()
+    result = run(
+        "tokenize",
+        "-p",
+        dest,
+        "--append-to-vocabulary",
+        subset / "tokenizer.yaml",
+        "n_bins=5",
+    )
+    assert result.exit_code == 0, result.output
+    vocab = lookup_of(dest)
+    assert {w: vocab[w] for w in base} == base
+    new = set(vocab) - set(base)
+    assert len(new) > len(base) > 10
+    assert sorted(vocab[w] for w in new) == list(range(len(base), len(vocab)))
+    assert {len(breaks) for breaks in bins_of(dest).values()} == {4}  # n_bins=5
+    out = squashed(result.output)
+    assert squashed("Appending to the vocabulary of") in out
+    assert squashed(f"Vocabulary size: {len(vocab)} tokens, {len(new)} new") in out
+
+
+def test_append_to_vocabulary_refuses_a_tokenizer_home_too(runner, pipeline_run):
+    dest = runner.seed_collated()
+    src = pipeline_run.path / "tokenizer.yaml"
+    result = run("tokenize", "-p", dest, "-t", src, "--append-to-vocabulary", src)
+    assert result.exit_code == 2  # a usage error, before anything is read
+    out = re.sub(r"[─-╿]", "", squashed(result.output))  # its box, too
+    assert squashed("Invalid value for '--append-to-vocabulary'") in out
+    assert squashed("--tokenizer-home reuses one instead") in out
+    assert not (dest / "tokens_times.parquet").exists()
 
 
 @pytest.mark.parametrize("flag", ["-o", "--output-data-dir"])

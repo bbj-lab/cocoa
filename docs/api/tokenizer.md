@@ -70,6 +70,12 @@ dataset can be **frozen** (`is_training=False`) and applied to another — see t
 frozen too: `from_yaml` uses the saved config as written, read-only, without
 merging in the loading tokenizer's config, its overrides, or the shipped default.
 
+To learn a new tokenizer that keeps a trained one's tokens instead, pass its
+`tokenizer.yaml` as `append_to_vocabulary` (`--append-to-vocabulary` on the
+command line): its words keep their tokens, words new to it take the tokens after
+them, and the config, bins, and counts are this tokenizer's own (see
+[Appending to a vocabulary](../guide/tokenization.md#appending-to-a-vocabulary)).
+
 <!-- prettier-ignore-start -->
 !!! tip "It behaves like a mapping"
 

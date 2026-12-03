@@ -13,7 +13,9 @@
 >
 > With `--tokenizer-home` (`-t`) pointing at a `tokenizer.yaml`, it applies that
 > tokenizer instead of learning one, as in the
-> [tokenizer transfer recipe](../recipes/tokenizer-transfer.md).
+> [tokenizer transfer recipe](../recipes/tokenizer-transfer.md). With
+> `--append-to-vocabulary` pointing at one, it learns a tokenizer that keeps that
+> one's tokens (see [Appending to a vocabulary](#appending-to-a-vocabulary)).
 <!-- prettier-ignore-end -->
 
 The tokenizer consumes the collated parquet output and converts events into
@@ -105,6 +107,37 @@ clocks:
     - !!str 04
     …
 ```
+
+## Appending to a vocabulary
+
+To learn a tokenizer that keeps the tokens of one learned before, such as the one
+a model was trained with, pass that tokenizer's `tokenizer.yaml` with
+`--append-to-vocabulary`:
+
+```sh
+cocoa tokenize -p processed/demo \
+    --append-to-vocabulary processed/other/tokenizer.yaml
+```
+
+Every word of its vocabulary keeps its token, and the words new to it, learned on
+this training split as usual, take the tokens after its last, in alphabetical
+order. Appended to a vocabulary that gives `a` token 1 and `b` token 2, a
+training split whose one timeline holds `a`, `c`, `c`, `a` keeps `a` at 1 and `b`
+at 2, and numbers the new words `BOS`, `EOS`, and `c` 3, 4, and 5; `UNK` stays 0.
+
+- The words appended to stay in the vocabulary however rarely this training split
+  has them: `min_training_ct` drops only new words, and a word the split never
+  has keeps its token with a count of `0`, so it tokenizes as itself, not as
+  `UNK`, wherever it turns up in the tuning or held-out data.
+- Only the vocabulary carries over. The config is this run's (the shipped default
+  or `-c`, with any overrides), and bins are learned afresh, so a binned word
+  like `VTL//heart_rate_Q3` keeps its token but may now span other values. Words
+  match only as spelled, so use the same `fused`, `n_bins`, spacers, and clocks
+  as the tokenizer appended to, or few of its words will recur.
+- Only the `lookup` of the `tokenizer.yaml` is read, so any yaml whose `lookup`
+  gives each word its own token will do, provided `UNK`, if listed, is `0`.
+- It can't be combined with `--tokenizer-home`, which applies a tokenizer instead
+  of learning one.
 
 ## Outputs
 

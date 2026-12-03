@@ -217,6 +217,16 @@ def tokenize(
             show_default=False,
         ),
     ] = None,
+    append_to_vocabulary: Annotated[
+        Optional[str],
+        typer.Option(
+            "--append-to-vocabulary",
+            help="Learn a tokenizer that extends the vocabulary of this "
+            "tokenizer.yaml file: its words keep their tokens, and new words "
+            "take the tokens after them",
+            show_default=False,
+        ),
+    ] = None,
     verbose: Annotated[
         bool,
         typer.Option(
@@ -234,6 +244,12 @@ def tokenize(
     Reads collated parquet files and produces tokenized timelines with
     vocabulary and bin information.
     """
+    if tokenizer_home is not None and append_to_vocabulary is not None:
+        raise typer.BadParameter(
+            "it learns a tokenizer, and --tokenizer-home reuses one instead, so "
+            "give one or the other",
+            param_hint="'--append-to-vocabulary'",
+        )
     with console.status("[bold green]Tokenizing data..."):
         t0 = time.perf_counter()
         if tokenizer_home is not None:
@@ -247,9 +263,15 @@ def tokenize(
                 tokenizer_home
             )
         else:
+            if append_to_vocabulary is not None:
+                print(
+                    "Appending to the vocabulary of "
+                    f"[cyan]{append_to_vocabulary}[/cyan]..."
+                )
             tokenizer = Tokenizer(
                 tokenization_cfg=tokenization_config,
                 processed_data_home=processed_data_home,
+                append_to_vocabulary=append_to_vocabulary,
                 overrides=overrides,
             )
         tokenizer.save_all(verbose=verbose)
@@ -258,7 +280,10 @@ def tokenize(
     out_path = tokenizer.processed_data_home
     print(f"  Output: [cyan]{out_path}/tokens_times.parquet[/cyan]")
     print(f"  Output: [cyan]{out_path}/tokenizer.yaml[/cyan]")
-    print(f"  Vocabulary size: [cyan]{len(tokenizer)}[/cyan] tokens")
+    size = f"  Vocabulary size: [cyan]{len(tokenizer)}[/cyan] tokens"
+    if tokenizer.base_lookup is not None:
+        size += f", [cyan]{len(tokenizer) - len(tokenizer.base_lookup)}[/cyan] new"
+    print(size)
 
 
 @app.command()

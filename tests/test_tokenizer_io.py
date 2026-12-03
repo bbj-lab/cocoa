@@ -11,11 +11,12 @@ import shutil
 import polars as pl
 import pytest
 import synth
-from conftest import Processed, default_cfg, pad_vocabulary
+from conftest import Processed, copy_of, default_cfg, pad_vocabulary
 from omegaconf import OmegaConf
 from omegaconf.errors import ReadonlyConfigError
 
 from cocoa.collator import Collator
+from cocoa.configurable import load_yaml
 from cocoa.tokenizer import Tokenizer
 
 YAML_KEYS = {
@@ -573,6 +574,182 @@ def test_loaded_tokenizer_reproduces_the_original_tokens(runner, trained, src_ya
     again = pl.read_parquet(dest / "tokens_times.parquet").sort("subject_id")
     assert original.height > 0
     assert original.equals(again)
+
+
+# --- appending to a vocabulary -----------------------------------------------
+
+MEDS_SCHEMA = {
+    "subject_id": pl.String,
+    "time": pl.Datetime("us", "UTC"),
+    "code": pl.String,
+    "numeric_value": pl.Float32,
+    "text_value": pl.String,
+}
+
+
+def _train_on(runner, codes: list) -> pathlib.Path:
+    """a collated dir whose one subject, S0, in training, has `codes` an hour apart"""
+    dest = runner.dir()
+    start = datetime.datetime(2024, 1, 1, tzinfo=datetime.timezone.utc)
+    pl.DataFrame(
+        [
+            ("S0", start + datetime.timedelta(hours=h), code, None, None)
+            for h, code in enumerate(codes)
+        ],
+        schema=MEDS_SCHEMA,
+        orient="row",
+    ).write_parquet(dest / "meds.parquet")
+    pl.DataFrame({"subject_id": ["S0"], "split": ["train"]}).write_parquet(
+        dest / "subject_splits.parquet"
+    )
+    return dest
+
+
+def _vocabulary(path: pathlib.Path, lookup) -> pathlib.Path:
+    """a yaml holding a lookup alone, which is all that appending reads"""
+    path.write_text(OmegaConf.to_yaml({"lookup": lookup}))
+    return path
+
+
+def test_appending_keeps_the_given_tokens_and_numbers_new_words_after_them(runner):
+    """
+    appended to {a: 1, b: 2} and learning [a, c, c, a], a tokenizer keeps a at 1
+    and b, unseen, at 2, and numbers the new words, BOS, EOS, and c, after
+    them alphabetically, with UNK still 0; a frozen copy reads it back whole
+    """
+    dest = _train_on(runner, ["a", "c", "c", "a"])
+    base = _vocabulary(runner.root / "base.yaml", {"a": 1, "b": 2})
+    before = base.read_text()
+    tkzr = runner.tokenize(processed=dest, append_to_vocabulary=base)
+    p = Processed(dest, None)
+    assert p.vocab == {"UNK": 0, "a": 1, "b": 2, "BOS": 3, "EOS": 4, "c": 5}
+    assert list(p.vocab.values()) == list(range(6))  # listed by token
+    assert p.counts == {"UNK": None, "a": 2, "b": 0, "BOS": 1, "EOS": 1, "c": 2}
+    assert p.tokens_times["tokens"].to_list() == [[3, 1, 5, 5, 1, 4]]
+    assert tkzr.is_training and p.tokenizer_yaml.is_training
+    assert base.read_text() == before
+    frozen = Tokenizer(processed_data_home=dest).load(dest / "tokenizer.yaml")
+    assert frozen.lookup.equals(tkzr.lookup)
+
+
+def test_appending_to_part_of_a_vocabulary_keeps_its_numbering(runner, trained):
+    """
+    the words appended to keep their tokens, here numbered against the alphabet,
+    and the words learned beside them follow alphabetically: on the data the
+    source was learned from, the words, counts, bins, and timelines come out
+    the same, only renumbered
+    """
+    words = sorted(w for w in trained.lookup["to_tokenize"] if w != "UNK")
+    kept = words[::3]
+    base = {w: i for i, w in enumerate(reversed(kept), start=1)}
+    new = sorted(set(words) - set(kept))
+    assert len(kept) > 30 and len(new) > 60
+    dest = runner.seed_collated()
+    tkzr = runner.tokenize(
+        processed=dest,
+        append_to_vocabulary=_vocabulary(runner.root / "base.yaml", base),
+    )
+    p = Processed(dest, runner.raw)
+    assert p.vocab == {
+        "UNK": 0,
+        **base,
+        **{w: len(base) + 1 + i for i, w in enumerate(new)},
+    }
+    assert p.counts == dict(trained.lookup.select("to_tokenize", "count").rows())
+    assert tkzr.bins.equals(trained.bins)
+    learned = Processed(trained.processed_data_home, runner.raw)
+    for sid in runner.raw.subject_ids:
+        assert p.timeline(sid) == learned.timeline(sid)
+
+
+def test_appending_to_a_tokenizers_own_vocabulary_reproduces_it(runner, trained):
+    """
+    relearned on its own data and appended to the very tokenizer.yaml that it
+    then overwrites, which is read before tokenizing starts, a tokenizer and
+    its timelines come out unchanged
+    """
+    dest = copy_of(trained.processed_data_home, runner.dir())
+    tkzr = runner.tokenize(processed=dest, append_to_vocabulary=dest / "tokenizer.yaml")
+    assert tkzr.lookup.equals(trained.lookup)
+    assert tkzr.bins.equals(trained.bins)
+    assert pl.read_parquet(dest / "tokens_times.parquet").equals(
+        pl.read_parquet(trained.processed_data_home / "tokens_times.parquet")
+    )
+
+
+def test_appending_keeps_a_given_word_however_scant(runner):
+    """min_training_ct prunes only new words: a given one keeps its token"""
+    dest = _train_on(runner, ["AAA//kept", "AAA//new", "AAA//new", "AAA//scant"])
+    runner.tokenize(
+        processed=dest,
+        cfg={**default_cfg("tokenization"), "min_training_ct": 2},
+        append_to_vocabulary=_vocabulary(runner.root / "b.yaml", {"AAA//kept": 1}),
+    )
+    p = Processed(dest, None)
+    assert p.vocab == {"UNK": 0, "AAA//kept": 1, "AAA//new": 2, "BOS": 3, "EOS": 4}
+    assert p.counts["AAA//kept"] == 1
+    assert p.timeline("S0") == [
+        "BOS",
+        "AAA//kept",
+        "AAA//new",
+        "AAA//new",
+        "UNK",
+        "EOS",
+    ]
+
+
+def test_appending_learns_its_bins_under_its_own_config(
+    runner, second, src_yaml, src_vocab
+):
+    """
+    only the vocabulary carries over: bins are learned afresh on this training
+    split, here under a config with fewer bins than the source's, while the
+    source's words keep their tokens, even those of bins no longer made
+    """
+    cfg = {**default_cfg("tokenization"), "n_bins": 4}
+    own = runner.tokenize(processed=_seed(second.path, runner.dir()), cfg=cfg)
+    dest = _seed(second.path, runner.dir())
+    tkzr = runner.tokenize(processed=dest, cfg=cfg, append_to_vocabulary=src_yaml)
+    assert tkzr.cfg.n_bins == 4
+    assert tkzr.bins.equals(own.bins)
+    vocab = Processed(dest, second.manifest).vocab
+    assert {w: vocab[w] for w in src_vocab} == src_vocab
+    assert set(vocab) == set(src_vocab) | set(own.lookup["to_tokenize"])
+    new = sorted(set(vocab) - set(src_vocab))
+    assert [vocab[w] for w in new] == list(range(len(src_vocab), len(vocab)))
+    assert any(w.endswith("_Q9") for w in src_vocab)
+    assert not any(w.endswith("_Q9") for w in own.lookup["to_tokenize"])
+
+
+def test_appending_reads_a_vocabulary_past_omegaconfs_yaml_node_limit(
+    runner, src_yaml, src_vocab
+):
+    padded = runner.root / "padded.yaml"
+    shutil.copy(src_yaml, padded)
+    pad_vocabulary(padded)
+    tkzr = runner.tokenize(
+        processed=runner.seed_collated(), append_to_vocabulary=padded
+    )
+    vocab = dict(tkzr.lookup.select("to_tokenize", "token").rows())
+    assert vocab == dict(load_yaml(padded).lookup)
+    assert len(vocab) == len(src_vocab) + 5_000
+
+
+@pytest.mark.parametrize(
+    "lookup,msg",
+    [
+        (None, "has no vocabulary"),
+        ({"UNK": 3, "a": 1}, "must give UNK token 0"),
+        ({"a": 0, "b": 1}, "must give UNK token 0"),
+        ({"a": 1, "b": 1}, "each word its own token"),
+    ],
+    ids=["untrained", "unk-not-zero", "word-at-zero", "shared-token"],
+)
+def test_appending_refuses_a_vocabulary_it_cannot_keep(tmp_path, lookup, msg):
+    """it says so on construction, before reading any data"""
+    path = _vocabulary(tmp_path / "base.yaml", lookup)
+    with pytest.raises(ValueError, match=msg):
+        Tokenizer(processed_data_home=tmp_path, append_to_vocabulary=path)
 
 
 # --- options under reuse -----------------------------------------------------

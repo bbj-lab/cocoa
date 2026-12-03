@@ -18,6 +18,7 @@ import pytest
 from conftest import as_written_by_26_6, copy_of, default_cfg, write_cfg
 from omegaconf import OmegaConf
 
+from cocoa.tokenizer import Tokenizer
 from cocoa.visualizer import (
     SubjectNotFoundError,
     Visualizer,
@@ -369,21 +370,18 @@ def test_values_from_meds_match_values_in_tokens(runner, pipeline):
     assert n > 0
 
 
-@pytest.mark.parametrize("fused", [True, False])
-def test_an_unbinned_value_comes_from_meds_as_tokens_would_carry_it(runner, fused):
+def _seed_unbinned(dest, y=range(1, 11)):
     """
-    a code that training gives no values has no cut points, so its values
-    elsewhere stay unbinned; the page finds such a value in meds.parquet for its
-    unbinned event, as include_numeric_values would carry it in the tokens
+    collated data in `dest` where VTL//x has no value in training (S0), so no
+    cut points, and the value 5 held out (S1); VTL//y, valued `y` in training,
+    gives the tokenizer its bins
     """
-    at = [
-        datetime.datetime(2024, 1, 1, h, tzinfo=datetime.timezone.utc)
-        for h in range(11)
-    ]
-    meds = pl.DataFrame(
-        [("S0", at[0], "VTL//x", None)]
-        + [("S0", at[v], "VTL//y", float(v)) for v in range(1, 11)]
-        + [("S1", at[0], "VTL//x", 5.0)],
+    at = datetime.datetime(2024, 1, 1, tzinfo=datetime.timezone.utc)
+    hour = datetime.timedelta(hours=1)
+    pl.DataFrame(
+        [("S0", at, "VTL//x", None)]
+        + [("S0", at + h * hour, "VTL//y", float(v)) for h, v in enumerate(y, 1)]
+        + [("S1", at, "VTL//x", 5.0)],
         schema={
             "subject_id": pl.String,
             "time": pl.Datetime("us", "UTC"),
@@ -391,12 +389,24 @@ def test_an_unbinned_value_comes_from_meds_as_tokens_would_carry_it(runner, fuse
             "numeric_value": pl.Float32,
         },
         orient="row",
-    ).with_columns(text_value=pl.lit(None, pl.String))
-    splits = pl.DataFrame({"subject_id": ["S0", "S1"], "split": ["train", "held_out"]})
+    ).with_columns(text_value=pl.lit(None, pl.String)).write_parquet(
+        dest / "meds.parquet"
+    )
+    pl.DataFrame(
+        {"subject_id": ["S0", "S1"], "split": ["train", "held_out"]}
+    ).write_parquet(dest / "subject_splits.parquet")
+    return dest
+
+
+@pytest.mark.parametrize("fused", [True, False])
+def test_an_unbinned_value_comes_from_meds_as_tokens_would_carry_it(runner, fused):
+    """
+    a code that training gives no values has no cut points, so its values
+    elsewhere stay unbinned; the page finds such a value in meds.parquet for its
+    unbinned event, as include_numeric_values would carry it in the tokens
+    """
     for numeric, source in ((False, "meds"), (True, "tokens")):
-        dest = runner.dir()
-        meds.write_parquet(dest / "meds.parquet")
-        splits.write_parquet(dest / "subject_splits.parquet")
+        dest = _seed_unbinned(runner.dir())
         cfg = default_cfg("tokenization")
         runner.tokenize(
             processed=dest,
@@ -407,6 +417,44 @@ def test_an_unbinned_value_comes_from_meds_as_tokens_would_carry_it(runner, fuse
         x = [i for i, c in enumerate(ev["code"]) if p["codes"][c]["code"] == "VTL//x"]
         assert [(ev["bin"][i], ev["value"][i]) for i in x] == [(None, 5.0)]
         assert p["meta"]["value_source"] == source
+
+
+@pytest.mark.parametrize(
+    "y,words,bin_",
+    [
+        (range(1, 11), ["BOS", "VTL//x", "Q0", "EOS"], 0),
+        ([3.0] * 10, ["BOS", "VTL//x", "UNK", "EOS"], None),  # all Q9, so no Q0
+    ],
+    ids=["shared-q0", "no-q0-word"],
+)
+def test_a_value_released_tokenizers_binned_q0_comes_from_meds(
+    runner, monkeypatch, y, words, bin_
+):
+    """
+    releases through 26.11.2 binned a value of a code without cut points Q0,
+    every break being null, so an unfused timeline holds it as the shared Q0
+    word after the code, or as UNK if Q0 isn't a word; the page still finds the
+    value in meds.parquet for that event, as for an unbinned one
+    """
+    bin_data = Tokenizer.bin_data
+
+    def bin_data_as_released(self, df):
+        return bin_data(self, df).with_columns(
+            binned_value=pl.when(pl.col("numeric_value").is_finite()).then(
+                pl.col("binned_value").fill_null("Q0")
+            )
+        )
+
+    monkeypatch.setattr(Tokenizer, "bin_data", bin_data_as_released)
+    dest = _seed_unbinned(runner.dir(), y)
+    runner.tokenize(processed=dest, cfg={**default_cfg("tokenization"), "fused": False})
+    viz = Visualizer(processed_data_home=dest)
+    assert [viz.decoder[t] for t in viz.get_timeline("S1")["tokens"]] == words
+    p = viz.get_payload("S1")
+    ev = p["events"]
+    x = [i for i, c in enumerate(ev["code"]) if p["codes"][c]["code"] == "VTL//x"]
+    assert [(ev["bin"][i], ev["value"][i]) for i in x] == [(bin_, 5.0)]
+    assert p["meta"]["value_source"] == "meds"
 
 
 def test_events_carry_their_hours_to_end_time_where_the_tokens_do(runner, pipeline):

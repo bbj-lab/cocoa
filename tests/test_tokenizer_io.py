@@ -7,6 +7,7 @@ import datetime
 import importlib.metadata as meta
 import pathlib
 import shutil
+from collections.abc import Sequence
 
 import polars as pl
 import pytest
@@ -587,7 +588,7 @@ MEDS_SCHEMA = {
 }
 
 
-def _train_on(runner, codes: list, held_out: list = ()) -> pathlib.Path:
+def _train_on(runner, codes: list, held_out: Sequence = ()) -> pathlib.Path:
     """
     a collated dir whose subject in training, S0, has `codes`, and whose held-out
     subject, S1, has the events `held_out`, an hour apart, each event a code or

@@ -167,7 +167,7 @@ class Runner:
         self._cached = pathlib.Path(cached)
         self._n = 0
 
-    def dir(self, name: str = None) -> pathlib.Path:
+    def dir(self, name: str | None = None) -> pathlib.Path:
         """a fresh empty directory under the test's tmp dir"""
         if name is None:
             self._n += 1
@@ -188,7 +188,7 @@ class Runner:
         self._n += 1
         return write_cfg(self.root / f"{stage}{self._n}.yaml", cfg)
 
-    def seed_collated(self, dest: pathlib.Path = None) -> pathlib.Path:
+    def seed_collated(self, dest: pathlib.Path | None = None) -> pathlib.Path:
         """copy the cached default collation into a fresh directory"""
         dest = dest or self.dir()
         for f in ("meds.parquet", "subject_splits.parquet"):
@@ -196,7 +196,12 @@ class Runner:
         return dest
 
     def collate(
-        self, *, cfg=None, raw: pathlib.Path = None, dest: pathlib.Path = None, **kwargs
+        self,
+        *,
+        cfg=None,
+        raw: pathlib.Path | None = None,
+        dest: pathlib.Path | None = None,
+        **kwargs,
     ) -> Collator:
         collator = Collator(
             collation_cfg=self.cfg_path("collation", cfg),
@@ -210,9 +215,9 @@ class Runner:
         self,
         *,
         cfg=None,
-        processed: pathlib.Path = None,
-        tokenizer_home: pathlib.Path = None,
-        append_to_vocabulary: pathlib.Path = None,
+        processed: pathlib.Path | None = None,
+        tokenizer_home: pathlib.Path | None = None,
+        append_to_vocabulary: pathlib.Path | None = None,
         **kwargs,
     ) -> Tokenizer:
         tokenizer = Tokenizer(
@@ -229,8 +234,8 @@ class Runner:
         self,
         *,
         cfg=None,
-        processed: pathlib.Path = None,
-        output: pathlib.Path = None,
+        processed: pathlib.Path | None = None,
+        output: pathlib.Path | None = None,
         **kwargs,
     ) -> Winnower:
         winnower = Winnower(

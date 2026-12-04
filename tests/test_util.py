@@ -19,7 +19,7 @@ OLD_DTTM = "2000-01-01T00:00:00-06:00"
 NEWER_DTTM = "2001-01-01T00:00:00-06:00"
 
 
-def copy_processed(src, dest, *, suffix: str = None) -> pathlib.Path:
+def copy_processed(src, dest, *, suffix: str | None = None) -> pathlib.Path:
     """copy a processed dir, optionally suffixing every subject_id"""
     src, dest = pathlib.Path(src), pathlib.Path(dest)
     dest.mkdir(parents=True, exist_ok=True)

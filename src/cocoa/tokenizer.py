@@ -28,7 +28,8 @@ class Tokenizer(Configurable):
     def __init__(
         self,
         tokenization_cfg: pathlib.Path | str | None = None,
-        processed_data_home: pathlib.Path | str | None = None,
+        *,
+        processed_data_home: pathlib.Path | str,
         is_training: bool = True,
         append_to_vocabulary: pathlib.Path | str | None = None,
         **kwargs: Any,

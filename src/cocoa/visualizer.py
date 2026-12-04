@@ -64,7 +64,8 @@ class Visualizer(Configurable):
     def __init__(
         self,
         visualization_cfg: pathlib.Path | str | None = None,
-        processed_data_home: pathlib.Path | str | None = None,
+        *,
+        processed_data_home: pathlib.Path | str,
         **kwargs: Any,
     ) -> None:
         super().__init__(visualization_cfg, **kwargs)
@@ -989,7 +990,7 @@ def make_server(
             if include_body:
                 self.wfile.write(body)
 
-        def log_message(self, *args: Any) -> None:
+        def log_message(self, format: str, *args: Any) -> None:
             pass  # keep the console quiet
 
     return http.server.ThreadingHTTPServer((host, port), Handler)

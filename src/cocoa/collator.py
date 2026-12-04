@@ -26,8 +26,9 @@ class Collator(Configurable):
     def __init__(
         self,
         collation_cfg: pathlib.Path | str | None = None,
-        raw_data_home: pathlib.Path | str | None = None,
-        processed_data_home: pathlib.Path | str | None = None,
+        *,
+        raw_data_home: pathlib.Path | str,
+        processed_data_home: pathlib.Path | str,
         **kwargs: Any,
     ) -> None:
         super().__init__(collation_cfg, **kwargs)

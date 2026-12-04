@@ -27,7 +27,8 @@ class Winnower(Configurable):
     def __init__(
         self,
         winnowing_cfg: pathlib.Path | str | None = None,
-        processed_data_home: pathlib.Path | str | None = None,
+        *,
+        processed_data_home: pathlib.Path | str,
         is_training: bool = True,
         output_home: pathlib.Path | str | None = None,
         **kwargs: Any,

@@ -11,7 +11,7 @@ import logging
 import pathlib
 import tempfile
 import warnings
-from collections.abc import Iterator
+from collections.abc import Generator
 from types import ModuleType
 
 import polars as pl
@@ -173,7 +173,7 @@ def import_clifpy() -> ModuleType:
 
 
 @contextlib.contextmanager
-def hushed(verbose: bool) -> Iterator[None]:
+def hushed(verbose: bool) -> Generator[None]:
     """unless `verbose`, swallow what clifpy prints, logs, and warns"""
     if verbose:
         yield

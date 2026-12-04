@@ -350,6 +350,22 @@ def test_is_training_is_an_attribute_not_a_config_key(tmp_path):
     assert "is_training" not in tokenizer.cfg
 
 
+@pytest.mark.parametrize(
+    "cls,paths",
+    [
+        (Collator, ("raw_data_home", "processed_data_home")),
+        (Tokenizer, ("processed_data_home",)),
+        (Winnower, ("processed_data_home",)),
+        (Visualizer, ("processed_data_home",)),
+    ],
+)
+def test_data_directories_are_required_keyword_arguments(cls, paths):
+    with pytest.raises(TypeError, match="required keyword-only argument") as e:
+        cls()
+    for p in paths:
+        assert repr(p) in str(e.value)
+
+
 # ------------------------------------------------------------------ nested merging
 
 

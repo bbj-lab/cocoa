@@ -95,7 +95,7 @@ def _raw_pass_through(manifest) -> dict:
     }
 
 
-def _stays_raw(runner, *, duplicate: str = None) -> pathlib.Path:
+def _stays_raw(runner, *, duplicate: str | None = None) -> pathlib.Path:
     """
     four stays over three patients, ten days apart; PA holds both the earliest
     and the latest stay, so grouping and non-grouping disagree

@@ -58,7 +58,7 @@ def utc(t: datetime.datetime) -> datetime.datetime:
     return t.replace(tzinfo=UTC)
 
 
-def shipped_entries(table: str, prefix: str = None) -> list:
+def shipped_entries(table: str, prefix: str | None = None) -> list:
     """the entries the default config configures over `table`, verbatim"""
     entries = [
         e
@@ -70,7 +70,7 @@ def shipped_entries(table: str, prefix: str = None) -> list:
 
 
 def write_tables(
-    dest: pathlib.Path, tables: dict, schemas: dict = None
+    dest: pathlib.Path, tables: dict, schemas: dict | None = None
 ) -> pathlib.Path:
     """write hand-written rows as raw parquet tables, using synth's schemas"""
     dest = pathlib.Path(dest)
@@ -83,7 +83,7 @@ def write_tables(
 
 
 def hand_collator(
-    runner, tables: dict, *, schemas: dict = None, without=(), **overrides
+    runner, tables: dict, *, schemas: dict | None = None, without=(), **overrides
 ) -> Collator:
     """
     a collator over hand-written rows, configured by the shipped default with
@@ -101,7 +101,7 @@ def hand_collator(
 
 
 def hand_collate(
-    runner, tables: dict, entries: list, *, schemas: dict = None, **overrides
+    runner, tables: dict, entries: list, *, schemas: dict | None = None, **overrides
 ) -> pl.DataFrame:
     """collate hand-written rows with a chosen subset of the shipped entries"""
     collator = hand_collator(

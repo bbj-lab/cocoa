@@ -125,7 +125,8 @@ class Tokenizer(Configurable):
     def get_bins(self, df: pl.LazyFrame) -> pl.DataFrame:
         """calculate bins for numeric values on training data"""
         if self.bins is None:
-            assert self.is_training, "Bins must be learned during training"
+            if not self.is_training:
+                raise RuntimeError("Bins must be learned during training")
             self.bins = (
                 df.join(  # restrict to training data
                     self.subject_splits.filter(pl.col("split") == "train"),
@@ -254,7 +255,8 @@ class Tokenizer(Configurable):
         take the tokens after its last
         """
         if self.lookup is None:
-            assert self.is_training, "Lookup table must be learned during training"
+            if not self.is_training:
+                raise RuntimeError("Lookup table must be learned during training")
             counts = (
                 pt.join(  # restrict to training data
                     self.subject_splits.filter(pl.col("split") == "train"),
@@ -267,6 +269,15 @@ class Tokenizer(Configurable):
                 .rename({"len": "count"})
                 .collect()
             )
+            if counts.is_empty():  # as when the training split is empty
+                self.logger.warning(
+                    "The training split holds no timelines to learn words from: "
+                    + (
+                        "only the appended vocabulary's words have tokens"
+                        if self.base_lookup is not None
+                        else "every word tokenizes as UNK (0)"
+                    )
+                )
             base = (
                 self.base_lookup
                 if self.base_lookup is not None
@@ -325,22 +336,25 @@ class Tokenizer(Configurable):
 
     def get_priority(self) -> pl.DataFrame:
         """fetch ordering for sorting cotemporaneous codes"""
+        # typed, so that an empty ordering, or a null one, as `ordering:` reads
+        # once every prefix under it is commented out, still joins on code_type
         return (
-            pl.Series("code_type", self.cfg.ordering)
+            pl.Series("code_type", list(self.cfg.ordering or []), dtype=pl.String)
             .to_frame()
             .with_row_index("priority")
         )
 
     def tokenize_data(self, pt: pl.LazyFrame) -> pl.LazyFrame:
         """apply lookup table to pretokenized data"""
-        n = len(self.cfg.ordering)
+        priority = self.get_priority()
+        n = priority.height
         t = (
             pt.with_columns(code_type=pl.col("code").str.split("//").list[0])
-            .join(
-                self.get_priority().lazy(), on="code_type", how="left", validate="m:1"
-            )
+            .join(priority.lazy(), on="code_type", how="left", validate="m:1")
             .with_columns(
-                priority=pl.when(pl.col("code") == "EOS")
+                priority=pl.when(pl.col("code") == "BOS")
+                .then(-2)  # BOS opens the timeline, wherever ordering lists it
+                .when(pl.col("code") == "EOS")
                 .then(n + 1)  # EOS ends the timeline, after any prefix not in ordering
                 .when(pl.col("priority").is_null() & (pl.col("code_type") == "TIME"))
                 .then(-1)  # a spacer missing from ordering still opens its instant

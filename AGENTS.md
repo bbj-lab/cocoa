@@ -120,7 +120,13 @@ cap).
   loads its `-c` config if given, else the shipped default, edits it with the
   trailing overrides, then merges non-`None` kwargs on top. The two YAMLs are
   never merged, so a `-c` config that omits a key does **not** inherit it from
-  the default. Read `Configurable.__init__` before changing merge logic.
+  the default. Last, it resolves `${...}` interpolations in place, so a key
+  naming another follows whichever layer set it, a missing one fails at once, and
+  what's saved (`tokenizer.yaml`'s `cfg`) is plain values. `cocoa pipeline`
+  resolves every stage's config before running any. Tie one key to another with
+  `${key}`, never a YAML alias, which copies its anchor as the file is read, so
+  an override of the anchor leaves it behind. Read `Configurable.__init__` before
+  changing merge logic.
 - **Overrides** (`apply_overrides`, shared with cotorra): `key=value` sets a key,
   adding it if absent (so a typo adds a stray key rather than failing), `~key`
   deletes one, and a leading `+`/`++` is ignored. Where presence is what counts
@@ -168,9 +174,9 @@ cap).
   zone, so a transferred tokenizer only fits data collated in the same zone.
 - **Codes** are `PREFIX//value`, the value lowercased, with whitespace and commas
   turned to `_` and runs of `_` collapsed. The tokenization config's `ordering`
-  breaks ties at a timestamp: unlisted prefixes sort after listed ones (but an
-  unlisted `TIME` first), and `EOS` always last. A new event prefix goes in
-  `ordering` and gets a name under `prefixes` in `visualization.yaml`.
+  breaks ties at a timestamp: `BOS` always first, unlisted prefixes after listed
+  ones (but an unlisted `TIME` first), and `EOS` always last. A new event prefix
+  goes in `ordering` and gets a name under `prefixes` in `visualization.yaml`.
 - **A per-token column the tokenizer writes conditionally** (as for
   `include_hours_to_end_time`) must be named in `Winnower.add_outcome_flags`'s
   `optional` list, or it rides along unsplit into past and future; the visualizer
@@ -255,6 +261,10 @@ cap).
   `rich`, mirroring the existing timing and output-path messages.
 - **Logging** in a stage goes through `self.logger` (the `Logger` each
   `Configurable` holds), not `print`.
+- **Checks raise** (`ValueError`, `RuntimeError`), never `assert`: `python -O`
+  strips asserts, and a test in
+  [tests/test_configurable.py](tests/test_configurable.py) holds `src/` to it,
+  outside the `__main__` self-tests.
 - **Versions are CalVer** `YY.M.patch`, released as signed tags `vYY.M.patch`;
   `__version__` comes from package metadata (26.6.0 was the first on PyPI;
   `v26.4.0` and `v26.6.3` never shipped). Pushing one runs

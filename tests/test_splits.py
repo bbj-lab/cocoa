@@ -14,7 +14,7 @@ import omegaconf
 import polars as pl
 import pytest
 import synth
-from conftest import default_cfg
+from conftest import default_cfg, plain
 
 from cocoa.collator import Collator
 
@@ -286,12 +286,22 @@ def test_groups_are_ordered_by_their_earliest_admission(runner):
     }
 
 
-def test_a_null_admission_sorts_a_group_first(runner):
-    """current behavior: polars sorts nulls first, so PA lands in train"""
-    spec = (("HA", "PA", None, 5), ("HB", "PB", 10, 11), ("HC", "PC", 20, 21))
+def test_a_group_without_a_start_time_sorts_first_with_a_warning(runner, capsys):
+    """
+    polars sorts nulls first, so PA, with no admission, lands in train, as in
+    every release; collation says so, as it doesn't where every group has one
+    """
     cfg = synth.minimal_collation_cfg(group_id="patient_id", subject_splits=THIRDS)
-    df = _splits_of(runner.collate(cfg=cfg, raw=_spec_raw(runner, spec)))
-    assert _map(df) == {"HA": "train", "HB": "tuning", "HC": "held_out"}
+    warning = "1 of 3 groups have no admission_dttm, so they sort first, into train"
+    for adm, expected, warned in (
+        (None, {"HA": "train", "HB": "tuning", "HC": "held_out"}, True),
+        (0, {"HA": "train", "HB": "tuning", "HC": "held_out"}, False),
+    ):
+        spec = (("HA", "PA", adm, 5), ("HB", "PB", 10, 11), ("HC", "PC", 20, 21))
+        capsys.readouterr()
+        df = _splits_of(runner.collate(cfg=cfg, raw=_spec_raw(runner, spec)))
+        assert _map(df) == expected
+        assert (warning in plain(capsys.readouterr().out)) is warned
 
 
 def test_tied_first_times_are_broken_within_the_blocks(runner):
@@ -427,19 +437,14 @@ def test_configured_fractions_set_the_patient_counts(
 @pytest.mark.parametrize(
     "fracs,expected",
     [
-        # current behavior: nothing checks that the fractions are a partition
-        (
-            {"train_frac": 0.9, "tuning_frac": 0.5},
-            ("train", "train", "train", "tuning"),
-        ),
         (
             {"train_frac": 0.0, "tuning_frac": 0.5},
             ("tuning", "tuning") + 2 * ("held_out",),
         ),
-        ({"train_frac": -0.5, "tuning_frac": 0.75}, ("tuning",) + 3 * ("held_out",)),
+        ({"train_frac": 0.5, "tuning_frac": 0.5}, 2 * ("train",) + 2 * ("tuning",)),
     ],
 )
-def test_degenerate_fractions_are_accepted_as_given(runner, fracs, expected):
+def test_fractions_may_leave_a_split_empty(runner, fracs, expected):
     spec = (
         ("HA", "PA", 0, 1),
         ("HB", "PB", 10, 11),
@@ -449,6 +454,39 @@ def test_degenerate_fractions_are_accepted_as_given(runner, fracs, expected):
     cfg = synth.minimal_collation_cfg(group_id="patient_id", subject_splits=fracs)
     df = _splits_of(runner.collate(cfg=cfg, raw=_spec_raw(runner, spec)))
     assert _map(df) == dict(zip(("HA", "HB", "HC", "HD"), expected))
+
+
+@pytest.mark.parametrize(
+    "fracs",
+    [
+        {"train_frac": 0.9, "tuning_frac": 0.5},
+        {"train_frac": 1.5, "tuning_frac": 0.0},
+        {"train_frac": -0.5, "tuning_frac": 0.75},
+        {"train_frac": 0.5, "tuning_frac": -0.25},
+        {"train_frac": "0.5", "tuning_frac": 0.25},
+        {"train_frac": True, "tuning_frac": 0.0},
+        {"train_frac": 0.5, "tuning_frac": None},
+    ],
+    ids=(
+        "over-1",
+        "train-over-1",
+        "negative",
+        "negative-tuning",
+        "text",
+        "bool",
+        "null",
+    ),
+)
+def test_fractions_that_are_no_partition_are_refused_before_collating(runner, fracs):
+    """
+    each a non-negative number, the two summing to at most 1, with held_out
+    taking the rest; checked at once, rather than once every event is collated
+    """
+    cfg = synth.minimal_collation_cfg(subject_splits=fracs)
+    dest = runner.dir()
+    with pytest.raises(ValueError, match="subject_splits"):
+        runner.collate(cfg=cfg, dest=dest)
+    assert not any(dest.iterdir())
 
 
 @pytest.mark.parametrize("missing", ["train_frac", "tuning_frac", "subject_splits"])
@@ -581,25 +619,25 @@ def test_group_id_may_name_a_column_of_an_augmentation_table(runner):
     }
 
 
-def test_a_null_group_id_does_not_switch_grouping_off(runner):
+@pytest.mark.parametrize(
+    "group_id,overrides",
+    [(None, []), ("patient_id", ["group_id=null"]), ("patient_id", ["~group_id"])],
+    ids=["null", "override-to-null", "deleted"],
+)
+def test_a_null_group_id_splits_on_subject(runner, group_id, overrides):
     """
-    group_id is read by its presence, not its value, as the docs warn of
-    such keys: `group_id: null` (what yaml makes of `group_id:` once its value
-    is commented out), or the override `group_id=null`, leaves grouping on with
-    no column to group by, and the split fails; deleting the key, as
-    `~group_id` does, splits on subject
+    `group_id: null`, what yaml makes of `group_id:` once its value is
+    commented out, or the override `group_id=null`, switches grouping off, as
+    deleting the key with `~group_id` does
     """
     cfg = synth.minimal_collation_cfg(
-        group_id=None, subject_splits={"train_frac": 0.5, "tuning_frac": 0.5}
+        group_id=group_id, subject_splits={"train_frac": 0.5, "tuning_frac": 0.5}
     )
-    raw = _stays_raw(runner)
-    with pytest.raises((ValueError, pl.exceptions.PolarsError)):
-        runner.collate(cfg=cfg, raw=raw)
     collator = Collator(
         collation_cfg=runner.cfg_path("collation", cfg),
-        raw_data_home=raw,
+        raw_data_home=_stays_raw(runner),
         processed_data_home=runner.dir(),
-        overrides=["~group_id"],
+        overrides=overrides,
     )
     collator.save_all()
     # PA's H0 and H3 land apart, as in test_no_group_id_splits_one_patients_stays_apart
@@ -694,7 +732,7 @@ def test_an_unknown_how_is_rejected_before_anything_is_collated(runner, how):
     cfg = default_cfg("collation")
     cfg["subject_splits"]["how"] = how
     dest = runner.dir()
-    with pytest.raises(AssertionError, match="subject_splits.how"):
+    with pytest.raises(ValueError, match="subject_splits.how"):
         runner.collate(cfg=cfg, dest=dest)
     assert not any(dest.iterdir())
 
@@ -779,23 +817,21 @@ def test_an_empty_pass_through_list_adds_no_columns(runner):
 
 
 @pytest.mark.parametrize(
-    "columns,error",
-    [(None, TypeError), ("age_at_admission", pl.exceptions.PolarsError)],
+    "columns,passed",
+    [(None, []), ("age_at_admission", ["age_at_admission"])],
     ids=["null", "bare-string"],
 )
-def test_pass_through_columns_must_be_a_list(runner, columns, error):
+def test_pass_through_columns_may_be_null_or_a_lone_name(runner, columns, passed):
     """
-    pass_through_columns has to be a list, or be left out: the key is tested
-    for presence and its value unpacked, so null -- what yaml makes of the key
-    once every column under it is commented out -- raises a TypeError, with
-    meds.parquet already written, and a bare string is unpacked into its
-    characters, sending polars to look for a column "a"; `[]` passes nothing
-    through
+    null, what yaml makes of the key once every column under it is commented
+    out, passes nothing through, as `[]` does; a bare string names one column,
+    rather than being unpacked into its characters
     """
     cfg = synth.minimal_collation_cfg(pass_through_columns=columns)
     spec = (("HA", "PA", 0, 1), ("HB", "PB", 10, 11))
-    with pytest.raises(error):
-        runner.collate(cfg=cfg, raw=_spec_raw(runner, spec))
+    df = _splits_of(runner.collate(cfg=cfg, raw=_spec_raw(runner, spec)))
+    assert df.columns == ["subject_id", "split", "start_time", "end_time", *passed]
+    assert sorted(df["subject_id"]) == ["HA", "HB"]
 
 
 def test_pass_through_columns_reach_the_inference_frame(pipeline):
@@ -867,41 +903,24 @@ def test_inference_frames_partition_by_split(pipeline):
 # --- duplicate reference rows ------------------------------------------------
 
 
-def test_duplicate_reference_row_fails_the_pass_through_join(runner):
+@pytest.mark.parametrize(
+    "pass_through", [None, ["age_at_admission"]], ids=["bare", "pass-through"]
+)
+@pytest.mark.parametrize("group_id", [None, "patient_id"], ids=["ungrouped", "grouped"])
+def test_duplicate_reference_row_fails_the_split_join(runner, group_id, pass_through):
     """
-    with group_id, whose split join does not validate the reference table, it
-    is the pass-through join, 1:1 on subject_id, that keeps a repeated stay
-    from multiplying its rows; without group_id the split join stops it first
-    """
-    cfg = synth.minimal_collation_cfg(
-        group_id="patient_id", pass_through_columns=["age_at_admission"]
-    )
-    with pytest.raises(pl.exceptions.ComputeError, match="1:1"):
-        runner.collate(cfg=cfg, raw=_stays_raw(runner, duplicate="H0"))
-
-
-def test_duplicate_reference_row_duplicates_a_grouped_subject(runner):
-    """
-    current behavior: with group_id and no pass_through_columns nothing
-    validates the reference table, so a repeated stay is emitted twice and
-    only trips the tokenizer's m:1 join later
-    """
-    cfg = synth.minimal_collation_cfg(group_id="patient_id")
-    dest = runner.dir()
-    df = _splits_of(
-        runner.collate(cfg=cfg, raw=_stays_raw(runner, duplicate="H0"), dest=dest)
-    )
-    assert df.height == 5
-    assert dict(collections.Counter(df["subject_id"]))["H0"] == 2
-    with pytest.raises(pl.exceptions.ComputeError, match="m:1"):
-        runner.tokenize(processed=dest)
-
-
-def test_duplicate_reference_row_fails_the_split_join_without_group_id(runner):
-    """
-    the group_by on subject_id collapses the pair, but joining the start/end
-    times back on gets the repeat again, so the 1:1 validation catches it
+    each subject takes its split in a join to the reference table validated 1:1
+    on subject_id, grouped or not, so a stay listed twice stops collation there,
+    before subject_splits.parquet is written, rather than being split twice
+    and only tripping the tokenizer's m:1 join later; without group_id, the
+    group_by on subject_id collapses the pair, but the join gets it back
     """
     cfg = synth.minimal_collation_cfg()
+    if group_id is not None:
+        cfg["group_id"] = group_id
+    if pass_through is not None:
+        cfg["pass_through_columns"] = pass_through
+    dest = runner.dir()
     with pytest.raises(pl.exceptions.ComputeError, match="1:1"):
-        runner.collate(cfg=cfg, raw=_stays_raw(runner, duplicate="H0"))
+        runner.collate(cfg=cfg, raw=_stays_raw(runner, duplicate="H0"), dest=dest)
+    assert not (dest / "subject_splits.parquet").exists()

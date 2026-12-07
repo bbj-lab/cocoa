@@ -43,20 +43,37 @@ class Collator(Configurable):
         self.tz = self.cfg.get("default_timezone", None) or "UTC"
         self.time_unit: Literal["ms", "us", "ns"]
         self.time_unit = self.cfg.get("default_time_unit", None) or "us"  # pl default
-        assert self.time_unit in (units := ("ms", "us", "ns")), (
-            f"default_time_unit={self.time_unit!r} must be one of {units}"
-        )
+        if self.time_unit not in (units := ("ms", "us", "ns")):
+            raise ValueError(
+                f"default_time_unit={self.time_unit!r} must be one of {units}"
+            )
         for k in ("max_lookback_days", "max_lookahead_days"):
             v = self.cfg.get(k, None)
-            assert v is None or (isinstance(v, (int, float)) and v >= 0), (
-                f"{k}={v!r} must be a non-negative number of days or null"
-            )
-        # a missing subject_splits is left for get_subject_splits to report
+            if not (v is None or (isinstance(v, (int, float)) and v >= 0)):
+                raise ValueError(
+                    f"{k}={v!r} must be a non-negative number of days or null"
+                )
+        # get_subject_splits reports a missing subject_splits, or fraction
         splits_cfg = self.cfg.get("subject_splits", None) or {}
         self.split_how = splits_cfg.get("how", None) or "time_based"
-        assert self.split_how in (hows := ("time_based", "uniformly_random")), (
-            f"subject_splits.how={self.split_how!r} must be one of {hows}"
-        )
+        if self.split_how not in (hows := ("time_based", "uniformly_random")):
+            raise ValueError(
+                f"subject_splits.how={self.split_how!r} must be one of {hows}"
+            )
+        fracs = {
+            k: splits_cfg[k] for k in ("train_frac", "tuning_frac") if k in splits_cfg
+        }
+        for k, f in fracs.items():
+            if isinstance(f, bool) or not isinstance(f, (int, float)) or f < 0:
+                raise ValueError(
+                    f"subject_splits.{k}={f!r} must be a non-negative number"
+                )
+        # summed as get_subject_splits cuts at them: exactly, as written
+        if (total := sum(fractions.Fraction(str(f)) for f in fracs.values())) > 1:
+            raise ValueError(
+                f"subject_splits.train_frac + tuning_frac = {float(total):g} must be "
+                "at most 1, the rest held out"
+            )
 
         self.logger.info("Collator initialized...")
         self.logger.info(f"{self.raw_data_home=}")
@@ -372,7 +389,11 @@ class Collator(Configurable):
         `subject_splits.how` orders them by earliest start time (`time_based`, the
         default) or by the sha256 digest of each id (`uniformly_random`)
         """
-        key = self.cfg.get("group_id", self.cfg["subject_id"])
+        sid = self.cfg["subject_id"]
+        # a null group_id, as `group_id:` reads once its value is commented out,
+        # groups nothing, like a missing one
+        group_id = self.cfg.get("group_id", None)
+        key = group_id or sid
         order = (
             # distinct ids have unrelated digests, so their order is as good as a
             # uniform shuffle, but the same on every run and every machine, where
@@ -392,6 +413,14 @@ class Collator(Configurable):
             .sort(order, key)  # id breaks ties, so every run splits alike
             .with_row_index()
         ).collect()
+        if self.split_how == "time_based" and (
+            n := partition["first_time"].null_count()
+        ):
+            self.logger.warning(
+                f"{n} of {partition.height} {'groups' if group_id else 'subjects'} "
+                f"have no {self.cfg['reference']['start_time']}, so they sort "
+                f"first, into {self.splits[0]}"
+            )
         # the fractions as written, exactly: in floating point, 0.7 + 0.1 is
         # 0.7999999999999999, which would cut 10 subjects at 7 and 7, not 7 and 8
         train, tuning = (
@@ -415,11 +444,20 @@ class Collator(Configurable):
         # a reference table may carry a split of its own, as a site's tables might;
         # dropped, or joining it to the groups' splits would keep it in their place
         ref = self.get_reference_frame().collect().drop("split", strict=False)
-        return (
-            partition.join(ref, on=self.cfg["subject_id"], validate="1:1")
-            if "group_id" not in self.cfg
-            else ref.join(partition, on=self.cfg["group_id"])
-        ).select(
+        if group_id:
+            # each subject takes its group's split, and then joins the reference
+            # table 1:1 as an ungrouped one does, so that a subject the table
+            # lists twice fails here rather than being split twice
+            partition = (
+                ref.select(pl.col(sid), pl.col(group_id).alias("_group"))
+                .join(
+                    partition.select(pl.col(group_id).alias("_group"), "split"),
+                    on="_group",
+                    validate="m:1",
+                )
+                .drop("_group")
+            )
+        return partition.join(ref, on=sid, validate="1:1").select(
             # cast to match get_entry, so meds.parquet and subject_splits.parquet
             # share a key dtype and the downstream joins hold
             pl.col(self.cfg["subject_id"]).cast(pl.String).alias("subject_id"),
@@ -439,11 +477,16 @@ class Collator(Configurable):
             self.logger.warning(f"Streaming write failed: {e}")
             df_all.sink_parquet(meds_path, engine="in-memory", mkdir=True)
         df_splits = self.get_subject_splits()
-        if "pass_through_columns" in self.cfg:
+        # null, as the key reads once every column under it is commented out,
+        # passes nothing through, and a bare string names one column
+        columns = self.cfg.get("pass_through_columns", None) or []
+        if isinstance(columns, str):
+            columns = [columns]
+        if columns:
             df_splits = df_splits.join(
                 self.reference_frame.select(
                     pl.col(self.cfg["subject_id"]).cast(pl.String).alias("subject_id"),
-                    *self.cfg.pass_through_columns,
+                    *columns,
                 ).collect(),
                 on="subject_id",
                 how="inner",

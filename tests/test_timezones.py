@@ -216,7 +216,7 @@ def test_an_unsupported_time_unit_is_rejected(runner):
     """polars only has three units; a typo should not reach an expression"""
     cfg = default_cfg("collation")
     cfg["default_time_unit"] = "s"
-    with pytest.raises(AssertionError, match="default_time_unit"):
+    with pytest.raises(ValueError, match="default_time_unit"):
         runner.collate(cfg=cfg)
 
 

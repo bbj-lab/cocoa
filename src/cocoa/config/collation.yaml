@@ -276,12 +276,16 @@ entries:
     code: code
     time: recorded_dttm
 
+  # the thresholds below take finite readings alone, since polars orders NaN above
+  # every number and an infinity lies past any bound
+
   # 1st hyperkalemia; potassium >= 6.5 mEq/L
   # NB: for potassium, mEq/L = mmol/L
   - table: clif_labs
     prefix: LABEL
     filter_expr:
       - pl.col("lab_category") == "potassium"
+      - pl.col("lab_value_numeric").is_finite()
       - pl.col("lab_value_numeric") >= 6.5
     with_col_expr: pl.lit("hyperK_init").alias("code")
     agg_expr:
@@ -295,6 +299,7 @@ entries:
     prefix: LABEL
     filter_expr:
       - pl.col("lab_category") == "potassium"
+      - pl.col("lab_value_numeric").is_finite()
       - pl.col("lab_value_numeric") < 2.5
     with_col_expr: pl.lit("hypoK_init").alias("code")
     agg_expr:
@@ -308,6 +313,7 @@ entries:
     prefix: LABEL
     filter_expr:
       - pl.col("lab_category") == "hemoglobin"
+      - pl.col("lab_value_numeric").is_finite()
       - pl.col("lab_value_numeric") < 7.0
     with_col_expr: pl.lit("anemia_init").alias("code")
     agg_expr:
@@ -322,6 +328,7 @@ entries:
     prefix: LABEL
     filter_expr:
       - pl.col("lab_category") == "sodium"
+      - pl.col("lab_value_numeric").is_finite()
       - pl.col("lab_value_numeric") < 120.
     with_col_expr: pl.lit("hypoNA_init").alias("code")
     agg_expr:
@@ -335,6 +342,7 @@ entries:
     prefix: LABEL
     filter_expr:
       - pl.col("lab_category") == "sodium"
+      - pl.col("lab_value_numeric").is_finite()
       - pl.col("lab_value_numeric") >= 160.
     with_col_expr: pl.lit("hyperNA_init").alias("code")
     agg_expr:
@@ -348,6 +356,7 @@ entries:
     prefix: LABEL
     filter_expr:
       - pl.col("vital_category") == "heart_rate"
+      - pl.col("vital_value").is_finite()
       - pl.col("vital_value") >= 130
     with_col_expr: pl.lit("tachy_init").alias("code")
     agg_expr:
@@ -359,9 +368,11 @@ entries:
   # 1st hypertension; sbp >= 180mmHg or dbp >= 120mmHg
   - table: clif_vitals
     prefix: LABEL
-    filter_expr: >-
-      ((pl.col("vital_category") == "sbp") & (pl.col("vital_value") >= 180)) |
-      ((pl.col("vital_category") == "dbp") & (pl.col("vital_value") >= 120))
+    filter_expr:
+      - pl.col("vital_value").is_finite()
+      - >-
+        ((pl.col("vital_category") == "sbp") & (pl.col("vital_value") >= 180)) |
+        ((pl.col("vital_category") == "dbp") & (pl.col("vital_value") >= 120))
     with_col_expr: pl.lit("hypertension_init").alias("code")
     agg_expr:
       - pl.col("code").sort_by("recorded_dttm").first()
@@ -372,9 +383,11 @@ entries:
   # 1st hypotension; map <65mmHg or sbp < 90mmHg
   - table: clif_vitals
     prefix: LABEL
-    filter_expr: >-
-      ((pl.col("vital_category") == "map") & (pl.col("vital_value") < 65)) |
-      ((pl.col("vital_category") == "sbp") & (pl.col("vital_value") < 90))
+    filter_expr:
+      - pl.col("vital_value").is_finite()
+      - >-
+        ((pl.col("vital_category") == "map") & (pl.col("vital_value") < 65)) |
+        ((pl.col("vital_category") == "sbp") & (pl.col("vital_value") < 90))
     with_col_expr: pl.lit("hypotension_init").alias("code")
     agg_expr:
       - pl.col("code").sort_by("recorded_dttm").first()

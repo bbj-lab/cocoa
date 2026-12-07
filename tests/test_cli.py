@@ -14,6 +14,7 @@ import subprocess
 import sys
 import warnings
 
+import omegaconf.errors as oc_errors
 import polars as pl
 import pytest
 from conftest import default_cfg, plain, write_cfg
@@ -578,6 +579,17 @@ def test_pipeline_checks_every_stage_before_running_any(runner, raw_data):
     result = run("pipeline", "-r", raw_data.root, "-p", dest, "winnowing.splits")
     assert isinstance(result.exception, ValueError), result.output
     assert "splits" in str(result.exception)
+    assert not (dest / "meds.parquet").exists()
+
+
+def test_pipeline_resolves_every_stage_before_running_any(runner, raw_data):
+    """nor an interpolation naming a key no stage has, which fails as it's resolved"""
+    dest = runner.dir()
+    result = run(
+        "pipeline", "-r", raw_data.root, "-p", dest, "winnowing.splits=${nonesuch}"
+    )
+    assert isinstance(result.exception, oc_errors.InterpolationKeyError), result.output
+    assert "nonesuch" in str(result.exception)
     assert not (dest / "meds.parquet").exists()
 
 

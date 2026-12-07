@@ -241,7 +241,7 @@ class Visualizer(Configurable):
 
     def lane_order(self, prefix: str) -> tuple[bool, int, str]:
         """where a stray prefix's lane goes: tokenizer ordering, then name, UNK last"""
-        ordering = list(self.tkzr_cfg.get("ordering", []))
+        ordering = list(self.tkzr_cfg.get("ordering") or [])
         return (
             prefix == "UNK",
             ordering.index(prefix) if prefix in ordering else len(ordering),

@@ -58,21 +58,28 @@ subject_splits:
 ## Identifiers and splits
 
 `subject_id` is the column that uniquely identifies each subject (e.g. a
-hospitalization). `group_id` is an optional higher-level grouping column.
+hospitalization), so the reference table lists each subject once, and collation
+stops at one listed twice. `group_id` is an optional higher-level grouping
+column; left out or null, it groups nothing.
+
 Subjects are put in order and split into train / tuning / held-out sets according
 to the specified fractions; with `group_id`, groups are ordered instead, keeping
 every group in one split. Of `n` subjects (or groups), the first
 `n * train_frac`, rounded down, train, and the rest up to
 `n * (train_frac + tuning_frac)`, rounded down, tune. This is computed exactly
 from the fractions as written, so 10 subjects at `0.7` and `0.1` split 7 / 1 / 2,
-though `0.7 + 0.1` falls short of `0.8` in floating point. `how` picks the order.
-Under `time_based`, the default (and what a config without `how` gets), subjects
-are sorted chronologically and groups each by its earliest start time, with ties
-broken by id. Under `uniformly_random`, they're sorted by the SHA-256 digest of
-their id, an order as good as a uniformly random shuffle and unrelated to time.
-Either way the split is the same every run, and a random split depends on nothing
-but the ids: not on the machine, nor on the versions of cocoa's dependencies. A
-column of the reference table named `split` gives way to the split assigned here.
+though `0.7 + 0.1` falls short of `0.8` in floating point. The fractions must be
+non-negative and sum to at most 1, and collation checks them before reading any
+data. `how` picks the order. Under `time_based`, the default (and what a config
+without `how` gets), subjects are sorted chronologically and groups each by its
+earliest start time, with ties broken by id; a subject or group without a start
+time sorts first, the fractions deciding its split as for any other, and
+collation warns of it. Under `uniformly_random`, they're sorted by the SHA-256
+digest of their id, an order as good as a uniformly random shuffle and unrelated
+to time. Either way the split is the same every run, and a random split depends
+on nothing but the ids: not on the machine, nor on the versions of cocoa's
+dependencies. A column of the reference table named `split` gives way to the
+split assigned here.
 
 ## Time zone and precision
 
@@ -178,6 +185,9 @@ Columns specified in this list will be copied from the reference table to:
   `tuning_for_inference.parquet`, `held_out_for_inference.parquet`) — for use in
   downstream tasks where you may need subject metadata alongside predictions
 
+Left out, empty, or null, as the key is once every column under it is commented
+out, it passes nothing through; a single column can be named without a list.
+
 ## Entries
 
 The `entries` list defines the events to extract. Every entry produces rows with
@@ -264,6 +274,11 @@ lookahead windows still see every row of the reference frame.
       numeric_value: med_dose_converted
       time: admin_dttm
     ```
+
+    A threshold like `pl.col("vital_value") >= 130` also passes `NaN`, which
+    polars orders above every number, and an infinity beyond it, so the shipped
+    labels list `pl.col("vital_value").is_finite()` (or the lab value's) ahead of
+    each threshold.
 
 - Pre-aggregating events before token extraction with `agg_expr`:
 

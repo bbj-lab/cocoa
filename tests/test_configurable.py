@@ -2,6 +2,7 @@
 
 """config resolution: shipped defaults, user configs, kwargs, nested merging"""
 
+import ast
 import importlib.resources as resources
 import logging
 import pathlib
@@ -207,6 +208,26 @@ def test_default_cfg_is_not_shared_between_instances(tmp_path, tkzr_home):
 def test_missing_shipped_default_raises(tmp_path):
     with pytest.raises(FileNotFoundError):
         Phantom()
+
+
+def test_the_package_checks_its_configs_without_assert():
+    """
+    python -O strips asserts, which would wave a bad config through, so a check
+    raises instead; only a module's self-test, under `__main__`, may assert
+    """
+    asserts = []
+    for path in sorted((REPO / "src" / "cocoa").glob("*.py")):
+        for node in ast.parse(path.read_text()).body:
+            if isinstance(node, ast.If) and ast.unparse(node.test) == (
+                "__name__ == '__main__'"
+            ):
+                continue
+            asserts += [
+                f"{path.name}:{n.lineno}"
+                for n in ast.walk(node)
+                if isinstance(n, ast.Assert)
+            ]
+    assert not asserts
 
 
 # ------------------------------------------- headline: a user config replaces default
@@ -483,6 +504,33 @@ def test_empty_config_file_leaves_only_the_kwargs(tmp_path):
 def test_config_interpolation_is_resolved(tmp_path):
     cfg_file = write(tmp_path / "u.yaml", "a: 7\nb: ${a}\n")
     assert Bare(config_file=cfg_file).cfg.b == 7
+
+
+def test_an_interpolation_follows_the_key_it_names_however_that_is_set(tmp_path):
+    """by the file, an override, or a keyword argument, and is plain values after,
+    unlike a YAML alias, which copies its anchor's value as the file is read"""
+    cfg_file = write(tmp_path / "u.yaml", "a: 7\nblock:\n  b: ${a}\n  c: n-${a}\n")
+    assert Bare(config_file=cfg_file, overrides=["a=8"]).cfg.block.b == 8
+    cfg = Bare(config_file=cfg_file, overrides=["a=8"], a=9).cfg
+    assert OmegaConf.to_container(cfg) == {"a": 9, "block": {"b": 9, "c": "n-9"}}
+
+
+def test_an_interpolation_left_without_the_key_it_names_fails_at_once(tmp_path):
+    """rather than wherever the key is first read, maybe stages later"""
+    cfg_file = write(tmp_path / "u.yaml", "a: 7\nb: ${a}\n")
+    with pytest.raises(oc_errors.InterpolationKeyError, match="'a' not found"):
+        Bare(config_file=cfg_file, overrides=["~a"])
+
+
+def test_a_tokenizer_saves_its_config_with_its_interpolations_resolved(tmp_path):
+    """into tokenizer.yaml, under `cfg`, where a `${...}` left in would be read
+    against that file, whose top level lacks the key it names"""
+    cfg = OmegaConf.load(resources.files("cocoa.config") / "tokenization.yaml")
+    cfg.bins_wanted = 5
+    cfg.n_bins = "${bins_wanted}"
+    path = write(tmp_path / "tokenization.yaml", OmegaConf.to_yaml(cfg))
+    tokenizer = Tokenizer(tokenization_cfg=path, processed_data_home=tmp_path)
+    assert OmegaConf.create(tokenizer.to_yaml()).cfg.n_bins == 5
 
 
 # ------------------------------------------------------------------- cfg and logger

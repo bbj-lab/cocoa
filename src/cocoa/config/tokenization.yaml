@@ -8,7 +8,7 @@ include_hours_to_end_time: !!bool false
 shuffle_rows: !!bool false # shuffle the order of subjects in tokens_times.parquet
 
 ordering:
-  - BOS
+  - BOS # always first, even if this list puts it later or leaves it out
   - TIME # the timestamp for a time spacing token is at the next event
   - CLCK
   - AGE

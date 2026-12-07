@@ -783,8 +783,11 @@ def test_label_marks_the_first_qualifying_event(pipeline, code, planted, offset_
     assert got == {s: utc(m.admission[s]) + offset_h * HOUR for s in expected}
 
 
-def test_tachy_label_is_also_triggered_by_a_nan_heart_rate(pipeline):
-    """polars orders NaN above every number, so NaN >= 130 passes the filter"""
+def test_a_nan_heart_rate_triggers_no_tachy_label(pipeline):
+    """
+    polars orders NaN above every number, so NaN >= 130 holds; the shipped
+    label takes finite readings alone, leaving the subject carrying it unlabelled
+    """
     meds, m = pipeline.meds, pipeline.manifest
     nan_hr = set(
         raw(m, "clif_vitals").filter(
@@ -792,8 +795,7 @@ def test_tachy_label_is_also_triggered_by_a_nan_heart_rate(pipeline):
         )["hospitalization_id"]
     )
     assert nan_hr and not (nan_hr & set(m.tachy))
-    # actual behaviour: the nan-carrying subject is labelled tachycardic too
-    assert subjects_with(meds, "LABEL//tachy_init") == set(m.tachy) | nan_hr
+    assert subjects_with(meds, "LABEL//tachy_init") == set(m.tachy)
     got = dict(
         zip(
             *meds.filter(pl.col("code") == "LABEL//tachy_init").select(
@@ -801,10 +803,8 @@ def test_tachy_label_is_also_triggered_by_a_nan_heart_rate(pipeline):
             )
         )
     )
-    # the planted 141 bpm reading is 2h after admission, the nan one 5h after
-    assert got == {
-        s: utc(m.admission[s]) + (2 if s in m.tachy else 5) * HOUR for s in got
-    }
+    # the planted 141 bpm reading is 2h after admission
+    assert got == {s: utc(m.admission[s]) + 2 * HOUR for s in m.tachy}
 
 
 def test_agg_expr_takes_the_earliest_qualifying_row_not_the_earliest_row(runner):
@@ -956,6 +956,27 @@ LABEL_CASES = {
         None,
     ),
 }
+
+# a reading that isn't a finite number meets no threshold, high or low, though
+# polars orders NaN above every number and an infinity lies past any threshold:
+# set before each lab or vital case's qualifying reading, they leave the label on it
+LABEL_CASES.update(
+    {
+        f"{case}_non_finite": (
+            label,
+            table,
+            [
+                (1, cat, math.nan),
+                (2, cat, math.copysign(math.inf, at - below)),
+                (3, cat, at),
+            ],
+            3,
+        )
+        for case, (label, table, readings, _) in list(LABEL_CASES.items())
+        if table in ("clif_labs", "clif_vitals")
+        for (_, cat, below), (_, _, at) in [readings[1:]]
+    }
+)
 
 READING = {
     "clif_labs": lambda hid, n, cat, value: lab(n, hid=hid, cat=cat, value=value),
@@ -1259,7 +1280,7 @@ def test_a_subject_repeated_in_the_reference_table_raises_under_a_window(runner)
 @pytest.mark.parametrize("value", [-1, "7"])
 def test_a_negative_or_non_numeric_lookback_or_lookahead_raises(runner, key, value):
     cfg = {**default_cfg("collation"), key: value}
-    with pytest.raises(AssertionError, match=key):
+    with pytest.raises(ValueError, match=key):
         runner.collate(cfg=cfg)
 
 

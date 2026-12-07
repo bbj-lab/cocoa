@@ -1000,10 +1000,16 @@ def test_prefix_missing_from_ordering_sorts_last(runner):
     ]
 
 
-def test_short_ordering_can_push_bos_behind_the_first_event(runner):
-    assert two_prefix_timeline(runner, ["AAA", "BOS", "EOS"]) == [
-        "AAA//a",
+@pytest.mark.parametrize(
+    "ordering",
+    [["AAA", "BOS", "EOS"], ["AAA", "ZZZ", "EOS"], ["AAA", "ZZZ"]],
+    ids=["listed-late", "unlisted", "neither-end-listed"],
+)
+def test_bos_opens_the_timeline_wherever_ordering_lists_it(runner, ordering):
+    """as EOS ends it, so no event at the first instant comes before it"""
+    assert two_prefix_timeline(runner, ordering) == [
         "BOS",
+        "AAA//a",
         "ZZZ//z",
         "AAA//a",
         "EOS",
@@ -1052,10 +1058,19 @@ def test_time_takes_its_place_in_ordering_or_else_leads_its_instant(
     assert p.timeline("S0") == ["BOS", "ZZZ//a", *at_the_gap, "EOS"]
 
 
-def test_empty_ordering_raises_a_polars_schema_error(runner):
-    # actual behaviour: an empty ordering makes the priority join key null-typed
-    with pytest.raises(pl.exceptions.SchemaError):
-        two_prefix_timeline(runner, [])
+@pytest.mark.parametrize("ordering", [[], None], ids=["empty", "null"])
+def test_an_empty_ordering_ranks_every_prefix_alike(runner, ordering):
+    """
+    so cotemporaneous events sort by word, between BOS and EOS; null is what
+    yaml makes of `ordering:` once every prefix under it is commented out
+    """
+    assert two_prefix_timeline(runner, ordering) == [
+        "BOS",
+        "AAA//a",
+        "ZZZ//z",
+        "AAA//a",
+        "EOS",
+    ]
 
 
 # --- row shuffling ---------------------------------------------------------

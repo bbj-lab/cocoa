@@ -12,7 +12,7 @@ from collections.abc import Sequence
 import polars as pl
 import pytest
 import synth
-from conftest import Processed, copy_of, default_cfg, pad_vocabulary
+from conftest import Processed, copy_of, default_cfg, pad_vocabulary, plain
 from omegaconf import OmegaConf
 from omegaconf.errors import ReadonlyConfigError
 
@@ -364,7 +364,7 @@ def test_fresh_tokenizer_is_empty(tmp_path):
 def test_frozen_tokenizer_without_artifacts_refuses_to_learn(tmp_path, method, msg):
     tkzr = Tokenizer(processed_data_home=tmp_path, is_training=False)
     assert tkzr.bins is None and tkzr.lookup is None
-    with pytest.raises(AssertionError, match=msg):
+    with pytest.raises(RuntimeError, match=msg):
         getattr(tkzr, method)(pl.LazyFrame())
 
 
@@ -376,7 +376,7 @@ def test_loaded_tokenizer_with_cleared_artifact_refuses_to_learn(
     assert getattr(tkzr, attr) is not None
     setattr(tkzr, attr, None)
     getter = {"bins": tkzr.get_bins, "lookup": tkzr.get_lookup}[attr]
-    with pytest.raises(AssertionError, match="must be learned during training"):
+    with pytest.raises(RuntimeError, match="must be learned during training"):
         getter(pl.LazyFrame())
 
 
@@ -384,7 +384,7 @@ def test_frozen_tokenizer_missing_bins_fails_save_all(runner, src_yaml):
     dest = runner.seed_collated()
     tkzr = Tokenizer(processed_data_home=dest).load(src_yaml)
     tkzr.bins = None
-    with pytest.raises(AssertionError, match="Bins must be learned during training"):
+    with pytest.raises(RuntimeError, match="Bins must be learned during training"):
         tkzr.save_all()
     assert not (dest / "tokens_times.parquet").exists()
 
@@ -705,6 +705,28 @@ def test_appending_keeps_a_given_word_however_scant(runner):
     ]
 
 
+def test_appending_without_training_timelines_keeps_the_given_words_alone(
+    runner, capsys
+):
+    """
+    with nothing in the training split to learn from, the words appended to
+    keep their tokens and every other word is UNK, as tokenize warns
+    """
+    dest = _train_on(runner, [], held_out=["a", "c"])
+    capsys.readouterr()
+    runner.tokenize(
+        processed=dest,
+        append_to_vocabulary=_vocabulary(runner.root / "base.yaml", {"a": 1, "b": 2}),
+    )
+    p = Processed(dest, None)
+    assert p.vocab == {"UNK": 0, "a": 1, "b": 2}
+    assert p.timeline("S1") == ["UNK", "a", "UNK", "UNK"]
+    assert (
+        "The training split holds no timelines to learn words from: only the "
+        "appended vocabulary's words have tokens" in plain(capsys.readouterr().out)
+    )
+
+
 @pytest.mark.parametrize(
     "base,words",
     [
@@ -802,7 +824,7 @@ def test_a_reused_tokenizer_keeps_every_option_it_was_trained_with(runner):
     """
     the loading config is the shipped default, so an option lost on reload
     would tokenize differently from the run that learned the tokenizer; the
-    shipped spacers stand in for custom ones, which reuse mangles (below)
+    shipped spacers stand in for custom ones, which reuse keeps too (below)
     """
     shipped = default_cfg("tokenization")
     cfg = {

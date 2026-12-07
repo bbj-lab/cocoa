@@ -59,8 +59,10 @@ class Configurable:
     """
     takes a default configuration,
     allows the user to pass a configuration to override that,
-    edits it with any command-line `overrides` (see `apply_overrides`), and
-    finally considers keyword arguments that override all of these
+    edits it with any command-line `overrides` (see `apply_overrides`),
+    considers keyword arguments that override all of these, and finally
+    resolves any `${key}` interpolation, so that a key naming another follows
+    whatever set that one
     """
 
     default_file: str | None = None
@@ -77,6 +79,10 @@ class Configurable:
             self.load_cfg(self.config_file, overrides),
             {k: v for k, v in kwargs.items() if v is not None},
         )
+        # once, now that nothing else sets a key: what's read, or saved (as the
+        # tokenizer saves its config into tokenizer.yaml, where a `${...}` would
+        # be read against that file), is plain values from here on
+        OmegaConf.resolve(self.cfg)
 
         self.logger = Logger()
 

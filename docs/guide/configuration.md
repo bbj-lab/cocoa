@@ -36,8 +36,10 @@ cocoa pipeline -r data-raw/demo -p processed/demo \
     '~winnowing.threshold.duration_s' winnowing.threshold.first_occurrence=XFR-IN//icu
 ```
 
-It checks every stage's overrides before collating, so an unreadable winnowing
-override fails at once rather than after the first two stages have run.
+It checks every stage's overrides, and resolves every stage's `${...}`
+interpolations, before collating. So a winnowing override that can't be read, or
+a `${...}` that names a missing key, fails at once rather than after the first
+two stages have run.
 
 The syntax borrows from
 [Hydra's](https://hydra.cc/docs/advanced/override_grammar/basic/):
@@ -68,5 +70,13 @@ A few things to know:
 - With `--tokenizer-home`, the loaded tokenizer's saved config is used as
   written: it is frozen, so neither overrides nor `-c` apply, and nothing from
   the shipped default is merged in (`cocoa tokenize` says so when given either).
-- Quote anything starting with `~` in zsh, which otherwise reads it as a
-  directory name and fails.
+- A value of `${key}` takes the value of `key`, a dotted path from the config's
+  top, and `n-${key}` puts it in a string. A stage resolves these once its
+  overrides and options are in. So the value follows an override of the key it
+  names, a missing key fails before the stage runs, and the config the tokenizer
+  saves in `tokenizer.yaml` holds plain values. A YAML alias (`*name`) is
+  different: it copies its anchor's value as the file is read, so it doesn't
+  follow an override of the anchor.
+- Quote anything containing `$`, which the shell would otherwise expand, and, in
+  zsh, anything starting with `~`, which zsh reads as a directory name and fails
+  on.

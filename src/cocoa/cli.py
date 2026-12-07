@@ -14,6 +14,7 @@ from importlib.metadata import PackageNotFoundError, requires, version
 from typing import Annotated, Optional
 
 import typer
+from omegaconf import OmegaConf
 from rich import print
 from rich.console import Console
 from rich.markup import escape
@@ -394,11 +395,12 @@ def pipeline(
     Run the full pipeline: collate, tokenize, & winnow.
     """
     routed = route_overrides(overrides)
-    # check every stage's overrides now, not after the stages before it have run
+    # check every stage's overrides, and the interpolations they leave to
+    # resolve, now, not after the stages before it have run
     for (stage, cls), cfg_file in zip(
         STAGES.items(), (collation_config, tokenization_config, winnowing_config)
     ):
-        cls.load_cfg(cfg_file, routed[stage])
+        OmegaConf.resolve(cls.load_cfg(cfg_file, routed[stage]))
     print("[bold]Running full pipeline[/bold]\n")
     t0 = time.perf_counter()
     collate(

@@ -57,7 +57,8 @@ in order:
 5. [`tokenize_data`][cocoa.tokenizer.Tokenizer.tokenize_data] — map the
    vocabulary to integers via the lookup table from
    [`get_lookup`][cocoa.tokenizer.Tokenizer.get_lookup], sorting simultaneous
-   events by the configured `ordering` priority. `UNK` is always token `0`.
+   events by the configured `ordering` priority, with `BOS` always first and
+   `EOS` always last. `UNK` is always token `0`.
 6. [`shuffle_rows`][cocoa.tokenizer.Tokenizer.shuffle_rows] — optionally shuffle
    the order of subjects' rows, the same way on every run.
 

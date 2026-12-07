@@ -11,7 +11,7 @@ import pathlib
 import polars as pl
 import pytest
 import synth
-from conftest import Processed, default_cfg
+from conftest import Processed, default_cfg, plain
 from omegaconf import OmegaConf
 
 from cocoa.collator import Collator
@@ -216,15 +216,21 @@ def test_pipeline_survives_a_tiny_dataset(runner):
         assert len(tokens) == len(times) > 2
 
 
-def test_empty_training_split_yields_a_vocabulary_of_only_unk(runner):
+def test_empty_training_split_yields_a_vocabulary_of_only_unk(runner, capsys):
     """
     with a single patient the chronological split leaves train empty, and
-    nothing raises: the vocabulary collapses to UNK and every token is 0
+    nothing raises: the vocabulary collapses to UNK and every token is 0, as
+    tokenize warns
     """
     raw = synth.write_raw_dataset(runner.dir("raw_one"), n_patients=1)
     dest = runner.dir()
     runner.collate(raw=raw.root, dest=dest)
+    capsys.readouterr()
     tkzr = runner.tokenize(processed=dest)
+    assert (
+        "The training split holds no timelines to learn words from: every word "
+        "tokenizes as UNK (0)" in plain(capsys.readouterr().out)
+    )
     assert pl.read_parquet(dest / "subject_splits.parquet")["split"].to_list() == [
         "held_out"
     ]

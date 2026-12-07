@@ -32,6 +32,12 @@ integer token sequences suitable for sequence models. It:
 6. Aggregates per-subject token sequences according to time, and then
    configurable sort order.
 
+The bins and the vocabulary are learned from the training split alone. One
+without timelines, as a dataset too small to split can leave, teaches no words,
+so `cocoa tokenize` warns that every word tokenizes as `UNK` (`0`), or, when
+[appending to a vocabulary](#appending-to-a-vocabulary), that only its words have
+tokens.
+
 Tokenization is driven by its own YAML config (the package ships a default; see
 [`./src/cocoa/config/tokenization.yaml`](https://github.com/bbj-lab/cocoa/blob/master/src/cocoa/config/tokenization.yaml))
 that specifies:
@@ -60,9 +66,12 @@ that specifies:
   `tokens_times.parquet` (`false` by default). Each subject's row is unchanged;
   only the order of rows changes, the same way on every run.
 - `ordering` — the priority order of code prefixes when sorting events within the
-  same timestamp. A prefix missing from it sorts after the listed ones, though
-  still before `EOS`, which always ends the timeline. If `TIME` is missing, time
-  spacing tokens instead sort first, so they still open their instant.
+  same timestamp. `BOS` always opens the timeline and `EOS` always ends it,
+  wherever the list puts them, if at all. A prefix missing from it sorts after
+  the listed ones, and events that tie sort by their words, so an empty
+  `ordering` sorts the events at each timestamp by word alone. If `TIME` is
+  missing, time spacing tokens instead sort first, so they still open their
+  instant.
 - `insert_spacers` — whether to insert time spacing tokens between events
   (`false` by default). Each marks the gap between two consecutive instants and
   opens the later one, ahead of the events there.
@@ -89,7 +98,7 @@ include_hours_to_end_time: !!bool false
 shuffle_rows: !!bool false
 
 ordering: # of prefixes at one time, first to last
-    - BOS
+    - BOS # always first
     - TIME
     - CLCK
     - AGE

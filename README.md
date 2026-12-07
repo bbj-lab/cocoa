@@ -4,7 +4,7 @@
 <img src="https://raw.githubusercontent.com/bbj-lab/cocoa/master/img/cocoa-bean.png" alt="cocoa bean" width="400" class="off-glb"/>
 </p>
 
-# Cocoa: a configurable collator
+# Cocoa: a configurable collator and tokenizer
 
 [![PyPI Version](https://img.shields.io/pypi/v/cocoa-tokenizer)](https://pypi.org/project/cocoa-tokenizer/)
 [![DOI](https://raw.githubusercontent.com/bbj-lab/cocoa/master/img/1174829117.svg)](https://doi.org/10.5281/zenodo.20413460)
@@ -186,8 +186,7 @@ zensical serve --dev-addr 127.0.0.1:8001
 Make tag and send to pypi and testpypi (pushing a `v*` tag runs
 `.github/workflows/publish.yml`, which builds and uploads to both):
 ```
-git tag -s v26.10.4 -m "add provenance"
-git push origin v26.10.4
-git push upstream v26.10.4
+git tag -s v26.12.0 -m "mergeable vocabularies"
+git push origin v26.12.0
 ```
 -->

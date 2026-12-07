@@ -4,7 +4,7 @@
     extra_css        = [ "stylesheets/extra.css" ]
     repo_name        = "bbj-lab/cocoa"
     repo_url         = "https://github.com/bbj-lab/cocoa"
-    site_description = "Configurable collator and tokenizer"
+    site_description = "A configurable collator and tokenizer"
     site_name        = "Cocoa"
     # roots each page's canonical link and the og:image and og:url of its social
     # card, so it needs a version's path (a bare domain 404s); .readthedocs.yaml

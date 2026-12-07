@@ -73,12 +73,13 @@ non-negative and sum to at most 1, and collation checks them before reading any
 data. `how` picks the order. Under `time_based`, the default (and what a config
 without `how` gets), subjects are sorted chronologically and groups each by its
 earliest start time, with ties broken by id; a subject or group without a start
-time sorts first, into train, and collation warns of it. Under
-`uniformly_random`, they're sorted by the SHA-256 digest of their id, an order as
-good as a uniformly random shuffle and unrelated to time. Either way the split is
-the same every run, and a random split depends on nothing but the ids: not on the
-machine, nor on the versions of cocoa's dependencies. A column of the reference
-table named `split` gives way to the split assigned here.
+time sorts first, the fractions deciding its split as for any other, and
+collation warns of it. Under `uniformly_random`, they're sorted by the SHA-256
+digest of their id, an order as good as a uniformly random shuffle and unrelated
+to time. Either way the split is the same every run, and a random split depends
+on nothing but the ids: not on the machine, nor on the versions of cocoa's
+dependencies. A column of the reference table named `split` gives way to the
+split assigned here.
 
 ## Time zone and precision
 

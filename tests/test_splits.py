@@ -289,19 +289,25 @@ def test_groups_are_ordered_by_their_earliest_admission(runner):
 def test_a_group_without_a_start_time_sorts_first_with_a_warning(runner, capsys):
     """
     polars sorts nulls first, so PA, with no admission, lands in train, as in
-    every release; collation says so, as it doesn't where every group has one
+    every release; but the fractions still cut the order, so PB, without one
+    too, sorts after PA and tunes. collation says so, as it doesn't where every
+    group has one
     """
     cfg = synth.minimal_collation_cfg(group_id="patient_id", subject_splits=THIRDS)
-    warning = "1 of 3 groups have no admission_dttm, so they sort first, into train"
-    for adm, expected, warned in (
-        (None, {"HA": "train", "HB": "tuning", "HC": "held_out"}, True),
-        (0, {"HA": "train", "HB": "tuning", "HC": "held_out"}, False),
-    ):
-        spec = (("HA", "PA", adm, 5), ("HB", "PB", 10, 11), ("HC", "PC", 20, 21))
+    expected = {"HA": "train", "HB": "tuning", "HC": "held_out"}
+    for adm_a, adm_b, without in ((None, 10, 1), (None, None, 2), (0, 10, 0)):
+        spec = (("HA", "PA", adm_a, 5), ("HB", "PB", adm_b, 11), ("HC", "PC", 20, 21))
         capsys.readouterr()
         df = _splits_of(runner.collate(cfg=cfg, raw=_spec_raw(runner, spec)))
         assert _map(df) == expected
-        assert (warning in plain(capsys.readouterr().out)) is warned
+        out = plain(capsys.readouterr().out)
+        if without:
+            assert (
+                f"{without} of 3 groups have no admission_dttm, so they sort first, "
+                "and the configured fractions decide their splits"
+            ) in out
+        else:
+            assert "have no admission_dttm" not in out
 
 
 def test_tied_first_times_are_broken_within_the_blocks(runner):

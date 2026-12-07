@@ -419,7 +419,7 @@ class Collator(Configurable):
             self.logger.warning(
                 f"{n} of {partition.height} {'groups' if group_id else 'subjects'} "
                 f"have no {self.cfg['reference']['start_time']}, so they sort "
-                f"first, into {self.splits[0]}"
+                "first, and the configured fractions decide their splits"
             )
         # the fractions as written, exactly: in floating point, 0.7 + 0.1 is
         # 0.7999999999999999, which would cut 10 subjects at 7 and 7, not 7 and 8

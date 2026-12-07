@@ -1,3 +1,10 @@
+---
+description:
+    Draw a subject's tokenized timeline, or the learned vocabulary, as an
+    interactive page with cocoa visualize, served on localhost or saved as html
+    or pdf.
+---
+
 # Visualization
 
 <!-- prettier-ignore-start -->

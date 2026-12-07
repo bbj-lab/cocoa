@@ -1,3 +1,10 @@
+---
+description:
+    Learn a tokenizer on one dataset and apply it to another, here the MIMIC-IV
+    demo's earlier and later patients, as you might for newer data or another
+    hospital.
+---
+
 # Tokenizer transfer: learn a tokenizer on one dataset and then apply it to a second dataset
 
 In this example, we'll split the [MIMIC-IV demo](mimic-iv-demo.md) in two by when

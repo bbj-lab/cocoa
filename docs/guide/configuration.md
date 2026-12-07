@@ -1,3 +1,10 @@
+---
+description:
+    The YAML config that drives each stage, how to pass your own with -c, or one
+    per stage to cocoa pipeline, and how to change single keys on the command
+    line.
+---
+
 # Configuration
 
 <!-- prettier-ignore-start -->

@@ -1,3 +1,10 @@
+---
+description:
+    Turn collated events into integer timelines with cocoa tokenize, which bins
+    numeric values by quantile and learns its vocabulary from the training split
+    alone.
+---
+
 # Tokenization
 
 <!-- prettier-ignore-start -->

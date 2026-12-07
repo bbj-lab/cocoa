@@ -1,3 +1,10 @@
+---
+description:
+    Merge processed data directories, such as the timelines of two hospitals,
+    into one with cocoa combine-datasets, after tokenizing them all with one
+    tokenizer.
+---
+
 # Combining datasets
 
 <!-- prettier-ignore-start -->

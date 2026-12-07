@@ -312,10 +312,16 @@ cap).
 - [zensical.toml](zensical.toml) is tombi-formatted like `pyproject.toml`
   (4-space indents). tombi sorts keys only where a schema asks, and
   `[tool.tombi.schema]` turns schemas off, so keep a table's keys alphabetical by
-  hand. Zensical silently skips plugins it lacks (before 0.1.3,
-  `git-revision-date-localized`, leaving the footer's "Last updated" empty), and
-  its `.cache/` misses dependency upgrades: run `zensical build --clean` after
-  one.
+  hand. Zensical silently skips plugins it lacks (`git-revision-date-localized`
+  until 0.1.3, the docs extra's floor), and its `.cache/` misses dependency
+  upgrades: run `zensical build --clean` after one.
+- `llmstxt` (in [zensical.toml](zensical.toml)) writes `llms.txt`,
+  `llms-full.txt`, and the markdown that each page's copy button copies, only for
+  the pages its `sections` name. So a new page goes there too, where it sits in
+  `nav`: each section's closing glob adds a page left out, but at the section's
+  end. The sections keep the nav's order, not alphabetical. Read the Docs builds
+  with `--strict`, so a broken link or anchor, or a section entry for a page that
+  doesn't exist, fails it, a pull request's preview included.
 - [docs/index.md](docs/index.md) wraps the README's `intro` in a `.hero` whose
   title, badges paragraph, and tagline blockquote
   [extra.css](docs/stylesheets/extra.css) centers, so keep them in that order.

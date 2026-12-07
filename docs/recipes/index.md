@@ -1,3 +1,10 @@
+---
+description:
+    Step-by-step guides, from an end-to-end run on the public MIMIC-IV demo to
+    tokenizer transfer, inference at chosen times, and configuring a new event
+    token.
+---
+
 # Recipes
 
 You want to:

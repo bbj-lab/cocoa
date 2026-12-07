@@ -1,3 +1,9 @@
+---
+description:
+    Evaluate a model as a hospital would use it, at several times into each stay,
+    such as a day, three days, and a week in, by winnowing once for each time.
+---
+
 # Inference at several decision times
 
 A model put to work in a hospital doesn't predict once per stay, but again and

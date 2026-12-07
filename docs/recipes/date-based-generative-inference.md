@@ -1,3 +1,10 @@
+---
+description:
+    Prepare the MIMIC-IV demo for inference at each timeline's first midnight,
+    winnowing at a midnight clock token, by overriding a few keys of the shipped
+    configs.
+---
+
 # Date-based generative inference
 
 To prepare data for inference at each timeline's first midnight (here on the

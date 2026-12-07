@@ -1,3 +1,9 @@
+---
+description:
+    Every cocoa command and its options, from collate, tokenize, and winnow and
+    the pipeline that runs them to visualize, combine-datasets, and get-demo.
+---
+
 # CLI
 
 Cocoa ships a command-line interface, `cocoa`, that drives every stage of the

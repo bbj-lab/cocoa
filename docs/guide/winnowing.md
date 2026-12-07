@@ -1,3 +1,9 @@
+---
+description:
+    Prepare timelines for inference with cocoa winnow, which splits each at a
+    threshold into past and future and flags the outcome tokens on either side.
+---
+
 # Winnowing
 
 <!-- prettier-ignore-start -->

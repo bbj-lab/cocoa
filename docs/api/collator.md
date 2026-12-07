@@ -1,3 +1,10 @@
+---
+description:
+    Reference for Collator, the pipeline's first stage, which collates a
+    dataset's raw tables into a single MEDS-like stream of events, one row per
+    event.
+---
+
 # Collator
 
 <!-- prettier-ignore-start -->

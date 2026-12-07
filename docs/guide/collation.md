@@ -1,3 +1,10 @@
+---
+description:
+    Collate raw tables, parquet or csv, into one MEDS-like stream of events with
+    cocoa collate, and assign each subject to the train, tuning, or held-out
+    split.
+---
+
 # Collation
 
 <!-- prettier-ignore-start -->

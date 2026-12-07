@@ -1,3 +1,10 @@
+---
+description:
+    Add a table's events to the timelines, here the MIMIC-IV demo's intermittent
+    medications, with a collation entry that filters its rows and maps them to
+    codes.
+---
+
 # Configuring a new event token
 
 Suppose you have a table `clif_medication_admin_intermittent_converted` that you

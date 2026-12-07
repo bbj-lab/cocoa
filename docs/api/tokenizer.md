@@ -1,3 +1,10 @@
+---
+description:
+    Reference for Tokenizer, the second stage, which turns collated events into
+    integer timelines, learning a vocabulary and numeric bins on the training
+    split.
+---
+
 # Tokenizer
 
 <!-- prettier-ignore-start -->

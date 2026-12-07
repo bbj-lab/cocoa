@@ -1,3 +1,10 @@
+---
+description:
+    Take the public MIMIC-IV demo's CLIF tables from clifpy, collate, tokenize,
+    and winnow them with the shipped configs, and draw a timeline, in under a
+    minute.
+---
+
 # The MIMIC-IV demo, end to end: from raw tables to tokenized timelines
 
 [MIMIC-IV](https://mimic.mit.edu) holds the deidentified health records of

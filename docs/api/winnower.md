@@ -1,3 +1,10 @@
+---
+description:
+    Reference for Winnower, the final stage, which splits each timeline at a
+    cut-point into past and future, labels outcomes, and drops those that never
+    reach it.
+---
+
 # Winnower
 
 <!-- prettier-ignore-start -->

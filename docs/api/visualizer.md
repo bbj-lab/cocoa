@@ -1,3 +1,9 @@
+---
+description:
+    Reference for Visualizer, which renders a subject's tokenized timeline, or
+    the learned vocabulary, as a self-contained, interactive html page.
+---
+
 # Visualizer
 
 <!-- prettier-ignore-start -->

@@ -66,5 +66,8 @@ jobs:
       - run: pip install uv
       # not the demo extra: pyarrow, which clifpy imports, needs numpy 2, newer than
       # cocoa's floor, without declaring it, so clifpy would fail to import
-      - run: uv pip install --system --resolution lowest-direct '.[test]'
+      # Typer 0.12.5 fails to render --help with Click 8.5.1.
+      - run: >-
+          uv pip install --system --resolution lowest-direct
+          '.[test]' 'click==8.1.8'
       - run: pytest

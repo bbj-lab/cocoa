@@ -126,7 +126,9 @@ def test_page_says_how_to_open_it_where_its_script_does_not_run(pipeline):
     """email and file previews often show html without running its script"""
     sid = pipeline.tokens_times["subject_id"][0]
     page = Visualizer(processed_data_home=pipeline.path).render(sid)
-    shown = re.sub(r"<script\b.*?</script>", "", page, flags=re.S)
+    shown = re.sub(
+        r"<script(?:\s|>|/).*?</script\s*>", "", page, flags=re.S | re.IGNORECASE
+    )
     (note,) = re.findall(r'<div id="cocoa-fallback".*?</div>', shown, flags=re.S)
     assert "web browser" in note and "internet connection" in note
     assert 'getElementById("cocoa-fallback")' in page  # the script clears it

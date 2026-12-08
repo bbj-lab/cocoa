@@ -127,7 +127,7 @@ def test_page_says_how_to_open_it_where_its_script_does_not_run(pipeline):
     sid = pipeline.tokens_times["subject_id"][0]
     page = Visualizer(processed_data_home=pipeline.path).render(sid)
     shown = re.sub(
-        r"<script(?:\s|>|/).*?</script\s*>", "", page, flags=re.S | re.IGNORECASE
+        r"<script\b[^>]*>.*?</script\b[^>]*>", "", page, flags=re.S | re.IGNORECASE
     )
     (note,) = re.findall(r'<div id="cocoa-fallback".*?</div>', shown, flags=re.S)
     assert "web browser" in note and "internet connection" in note

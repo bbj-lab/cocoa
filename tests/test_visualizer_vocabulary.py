@@ -59,7 +59,7 @@ def test_the_page_embeds_its_payload_and_loads_nothing_from_outside(pipeline):
 
 def test_the_page_says_how_to_open_it_where_its_script_does_not_run(pipeline):
     page = Visualizer(processed_data_home=pipeline.path).render_vocabulary()
-    shown = re.sub(r"<script\b.*?</script>", "", page, flags=re.S)
+    shown = re.sub(r"<script\b.*?</script>", "", page, flags=re.S | re.IGNORECASE)
     (note,) = re.findall(r'<div id="cocoa-fallback".*?</div>', shown, flags=re.S)
     assert "vocabulary" in note and "web browser" in note
     assert 'getElementById("cocoa-fallback")' in page  # the script clears it

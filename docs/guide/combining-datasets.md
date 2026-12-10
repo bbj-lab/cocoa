@@ -33,14 +33,18 @@ subject keeps the split it had, so the combined splits are the inputs' splits pu
 together, not a fresh split of the combined subjects.
 
 The output gets the first directory's `tokenizer.yaml`, so every input's tokens
-have to come from that one tokenizer: tokenize each of the others with
-`--tokenizer-home` pointing at the first's `tokenizer.yaml`. The inputs'
+have to mean what that tokenizer's do: tokenize each of the others with
+`--tokenizer-home` pointing at the first's `tokenizer.yaml`, or give all of them
+one vocabulary, as in the
+[aggregated vocabulary recipe](../recipes/aggregated-vocabulary.md). The inputs'
 `tokenizer.yaml` files are compared, but a difference isn't refused:
 `combine-datasets` warns of a `Configuration mismatch`, logs the keys that
 differ, and combines the inputs anyway. A tokenizer loaded with
 `--tokenizer-home` records `is_training: false` where the one it came from
-records `true`, so expect that key in the warning; any other key means the inputs
-were tokenized differently, and their tokens don't mean the same thing.
+records `true`, so expect that key in the warning. Inputs given one vocabulary
+differ in `bins` and `counts` instead, since each learned its own, and the output
+keeps only the first input's. Any other key means the inputs were tokenized
+differently, and their tokens don't mean the same thing.
 
 A few more things to know:
 

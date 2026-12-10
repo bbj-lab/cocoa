@@ -162,6 +162,9 @@ at 2, and numbers the new words `BOS`, `EOS`, and `c` 3, 4, and 5; `UNK` stays 0
   model sized by the number of words would have no room for its last tokens.
 - It can't be combined with `--tokenizer-home`, which applies a tokenizer instead
   of learning one.
+- To give several datasets one vocabulary, append each in turn to the vocabulary
+  of the one before, and then each again to the last one's, as in the
+  [aggregated vocabulary recipe](../recipes/aggregated-vocabulary.md).
 
 ## Outputs
 

@@ -92,7 +92,9 @@ CLIF tables.
     token, pass `--append-to-vocabulary` in place of `--tokenizer-home` (see
     [Appending to a vocabulary](../guide/tokenization.md#appending-to-a-vocabulary)).
     That learns the later patients a tokenizer of their own, bins included, so
-    the two halves no longer tokenize alike, as step 5 needs.
+    the two halves no longer tokenize alike, as step 5 needs. The
+    [aggregated vocabulary recipe](aggregated-vocabulary.md) takes that route,
+    and then gives both halves the vocabulary it ends with.
 
 4. Proceed as usual:
 

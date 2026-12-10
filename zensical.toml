@@ -31,6 +31,7 @@
         { "Recipes" = [
             { "Overview" = "recipes/index.md" },
             { "MIMIC-IV Demo" = "recipes/mimic-iv-demo.md" },
+            { "Aggregated Vocabulary" = "recipes/aggregated-vocabulary.md" },
             { "Configure New Token" = "recipes/configure-new-token.md" },
             { "Date-Based Generative Inference" = "recipes/date-based-generative-inference.md" },
             { "Several Decision Times" = "recipes/several-decision-times.md" },
@@ -130,6 +131,7 @@
             "Recipes"       = [
                 "recipes/index.md",
                 "recipes/mimic-iv-demo.md",
+                "recipes/aggregated-vocabulary.md",
                 "recipes/configure-new-token.md",
                 "recipes/date-based-generative-inference.md",
                 "recipes/several-decision-times.md",

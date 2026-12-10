@@ -42,12 +42,13 @@ follow the
 which installs cocoa with its `demo` extra (on Python 3.11 to 3.14):
 
 ```sh
-pip install 'cocoa-tokenizer[demo]'
+pip install 'cocoa-tokenizer[demo]' 'clifpy<3'
 ```
 
 The extra brings [clifpy](https://pypi.org/project/clifpy/), the CLIF
 consortium's Python package, which ships the demo as CLIF tables, and
-`cocoa get-demo` writes them out.
+`cocoa get-demo` writes them out. That command doesn't work with clifpy 3 yet,
+which the extra of cocoa 26.12.0 and earlier lets in; `'clifpy<3'` keeps it out.
 
 <!-- --8<-- [end:install] -->
 

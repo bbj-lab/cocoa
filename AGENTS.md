@@ -63,6 +63,7 @@ cocoa visualize [<subject-id>] -p <processed-data-home> [--open | -e out.html]
 
 ruff format . && ruff check . --fix  # before committing; CI doesn't run ruff
 pytest [--cov]                       # --cov: line and branch coverage, as in CI
+pytest -n auto [--cov]               # the same, in parallel (pytest-xdist), as in CI
 zensical build [--strict]            # docs; --strict fails on a broken link or anchor
 zensical serve --dev-addr 127.0.0.1:8001
 
@@ -92,6 +93,10 @@ add or update a test first; run the suite locally before committing.
 - Pass console output through conftest's `plain()` before substring checks: typer
   styles help and errors when `GITHUB_ACTIONS` is set, and rich styles everything
   under `FORCE_COLOR` or `PY_COLORS`, so raw checks fail in CI.
+- CI runs the suite in parallel (`pytest -n logical`, from pytest-xdist): each
+  worker process builds the session- and module-scoped fixtures for itself and
+  runs whichever tests it's handed, so no test may rely on another having run
+  before it.
 - Known bugs not yet fixed are pinned by passing tests that assert today's
   behaviour, marked `BUG (current behaviour asserted):` or `BUG:`. Grep `tests/`
   for them before reporting a bug, and flip the pinned test when you fix one.
@@ -111,8 +116,8 @@ version. Keep the matrix in step with `requires-python`, keep `after_n_builds` i
 job fails. Coverage goes to Codecov by OIDC (no token) and is informational only:
 don't add a threshold or make the upload required. Comments in tests.yml and
 pyproject.toml explain the per-version exceptions (deepdiff 9.1 on 3.15, the
-`demo` extra left out on 3.15 and in the lowest job, and that extra's `duckdb<2`
-cap).
+`demo` extra left out on 3.15 and in the lowest job, and that extra's `clifpy<3`
+and `duckdb<2` caps).
 
 ## Architecture notes
 

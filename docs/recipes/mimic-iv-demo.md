@@ -38,8 +38,11 @@ with a Python from 3.11 to 3.14, such as `python3.14`:
 
 ```sh
 python3.14 -m venv .venv && . .venv/bin/activate
-pip install -U 'cocoa-tokenizer[demo]>=26.10.3'
+pip install -U 'cocoa-tokenizer[demo]>=26.10.3' 'clifpy<3'
 ```
+
+`cocoa get-demo` doesn't work with clifpy 3 yet, which the `demo` extra of cocoa
+26.12.0 and earlier lets in; `'clifpy<3'` keeps it out.
 
 ## 1. Get the demo
 

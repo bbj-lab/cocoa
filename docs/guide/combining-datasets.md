@@ -56,5 +56,16 @@ A few more things to know:
   error. Likewise, a column only the first input has is filled with nulls for the
   others, but a column only a later input has is an error, so list the input with
   the most columns first.
+- A number the inputs store at different types, such as an `age_at_admission`
+  that one site records as an integer and another as the midpoint of an age
+  group, is combined at a type that holds all their values: `Float64` if any
+  input stores a float, else the narrowest integer type wide enough for each. If
+  there is none, combining fails with a `SchemaError`, as for a `UInt64` beside a
+  signed integer, or an integer beyond ±2<sup>53</sup> beside a float, since past
+  that a `Float64` can't hold every integer exactly. Numbers inside lists keep
+  the first input's type, widened only losslessly, so a list of integers beside a
+  list of floats fails as well.
+- A column that an input stores as `Null`, holding only nulls, takes its type
+  from the other inputs.
 - Inputs collated with different `default_timezone` or `default_time_unit` values
   can't be combined; polars fails with a `SchemaError`.

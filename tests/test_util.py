@@ -12,7 +12,7 @@ import yaml
 from conftest import default_cfg, pad_vocabulary, write_cfg
 from omegaconf import OmegaConf
 
-from cocoa.util import combine_processed_data
+from cocoa.util import combine_processed_data, common_number_type
 
 ARTIFACTS = ("meds.parquet", "subject_splits.parquet", "tokens_times.parquet")
 OLD_DTTM = "2000-01-01T00:00:00-06:00"
@@ -341,44 +341,149 @@ def test_legacy_int64_tokens_are_upcast(inputs, tmp_path, legacy):
     assert canon(got).equals(canon(want))
 
 
+HELD_OUT, AGE = "held_out_for_inference.parquet", "age_at_admission"
+EXTREMES = {
+    pl.Int8: (-(2**7), 2**7 - 1),
+    pl.UInt8: (0, 2**8 - 1),
+    pl.Int32: (-(2**31), 2**31 - 1),
+    pl.UInt32: (0, 2**32 - 1),
+    pl.Int64: (-(2**63), 2**63 - 1),
+    pl.UInt64: (0, 2**64 - 1),
+}
+
+
+def with_ages(inputs, tmp_path, dtypes, leading=((), ())) -> list[pathlib.Path]:
+    """
+    copies of the inputs whose held-out ages are stored at these dtypes, whole
+    numbers where an integer and fractional (x.5) where a float, and each copy's
+    first ages replaced by its `leading` values
+    """
+    dirs = []
+    for d, n, dtype, first in zip(inputs, "ab", dtypes, leading, strict=True):
+        dirs.append(copy_processed(d, tmp_path / n))
+        df = read(d, HELD_OUT)
+        ages = df[AGE].floor().cast(pl.Int64).to_list()
+        if dtype.is_float():
+            ages = [a + 0.5 for a in ages]
+        ages = [*first, *ages[len(first) :]]
+        df.with_columns(pl.Series(AGE, ages, dtype=dtype)).write_parquet(
+            dirs[-1] / HELD_OUT
+        )
+    assert [read(d, HELD_OUT).schema[AGE] for d in dirs] == list(dtypes)
+    return dirs
+
+
 @pytest.mark.parametrize(
-    "dtypes, widest",
+    "dtypes, common",
+    [
+        ({pl.Int8, pl.Float32}, pl.Float64),
+        ({pl.UInt8, pl.UInt16}, pl.UInt16),
+        ({pl.Int8, pl.UInt16}, pl.Int32),
+        ({pl.Int64, pl.UInt32}, pl.Int64),
+        ({pl.Int8, pl.UInt64}, None),
+        ({pl.Int64, pl.Int128}, None),
+        ({pl.Float64, pl.Decimal(10, 2)}, None),
+        ({pl.Int64, pl.Decimal(10, 2)}, None),
+    ],
+)
+def test_common_number_type_holds_every_value_of_each(dtypes, common):
+    """the narrowest that does, or None where no 64-bit type does"""
+    assert common_number_type(dtypes) == common
+
+
+@pytest.mark.parametrize(
+    "dtypes, common",
     [
         ((pl.Float64, pl.Int64), pl.Float64),
         ((pl.Int64, pl.Float64), pl.Float64),
         ((pl.Int64, pl.Int32), pl.Int64),
         ((pl.Int32, pl.Int64), pl.Int64),
+        ((pl.UInt64, pl.UInt32), pl.UInt64),
+        ((pl.UInt32, pl.UInt64), pl.UInt64),
+        ((pl.UInt32, pl.Int32), pl.Int64),
+        ((pl.Int8, pl.UInt8), pl.Int16),
     ],
-    ids=["float-first", "float-later", "narrower-later", "narrower-first"],
+    ids=[
+        "float-first",
+        "float-later",
+        "narrower-later",
+        "narrower-first",
+        "unsigned-narrower-later",
+        "unsigned-narrower-first",
+        "unsigned-beside-signed",
+        "signed-beside-unsigned",
+    ],
 )
-def test_a_number_stored_at_different_types_combines_at_the_widest(
-    inputs, tmp_path, dtypes, widest
+def test_a_number_stored_at_different_types_combines_at_one_holding_both(
+    inputs, tmp_path, dtypes, common
 ):
     """
     sites store age_at_admission differently: Int32 at one, Int64 at most, and
     the Float64 midpoint of an age group at another; whichever input comes
-    first, the combined column takes the widest type and every value survives
+    first, the combined column takes a type holding every input's values, even
+    each integer type's extremes (a UInt64's 2**64 - 1 among them), and every
+    value survives
     """
-    name, col = "held_out_for_inference.parquet", "age_at_admission"
-    dirs = []
-    for d, n, dtype in zip(inputs, ("a", "b"), dtypes, strict=True):
-        dirs.append(copy_processed(d, tmp_path / n))
-        df = read(d, name).with_columns(pl.col(col).floor() + 0.5)  # fractional
-        df.with_columns(pl.col(col).cast(dtype)).write_parquet(dirs[-1] / name)
-    assert [read(d, name).schema[col] for d in dirs] == list(dtypes)
+    floats = any(t.is_float() for t in dtypes)
+    leading = [() if floats else EXTREMES[t] for t in dtypes]
+    dirs = with_ages(inputs, tmp_path, dtypes, leading)
     with pytest.raises(pl.exceptions.SchemaError):  # the plain scan cannot do it
-        pl.scan_parquet([d / name for d in dirs], missing_columns="insert").collect()
+        pl.scan_parquet(
+            [d / HELD_OUT for d in dirs], missing_columns="insert"
+        ).collect()
 
     out = pathlib.Path(combine_processed_data(dirs, tmp_path / "out"))
-    got = read(out, name)
-    assert got.schema[col] == widest
+    got = read(out, HELD_OUT)
+    assert got.schema[AGE] == common
     want = pl.concat(
-        [read(d, name).with_columns(pl.col(col).cast(widest)) for d in dirs]
+        [read(d, HELD_OUT).with_columns(pl.col(AGE).cast(common)) for d in dirs]
     )
     assert got.height == want.height > 0
     assert canon(got).equals(canon(want))
-    if widest == pl.Float64:  # the float input's fractions survive
-        assert (got[col] % 1 == 0.5).any()
+    if floats:  # the float input's fractions survive
+        assert (got[AGE] % 1 == 0.5).any()
+    else:  # and so do the integer inputs' extremes
+        assert set(got[AGE]) >= {v for t in dtypes for v in EXTREMES[t]}
+
+
+@pytest.mark.parametrize(
+    "dtypes", [(pl.UInt64, pl.Int64), (pl.Int32, pl.UInt64)], ids=["first", "later"]
+)
+def test_a_uint64_beside_a_signed_integer_cannot_combine(inputs, tmp_path, dtypes):
+    """no 64-bit integer type holds both, so the scan refuses, as polars does"""
+    dirs = with_ages(inputs, tmp_path, dtypes)
+    with pytest.raises(pl.exceptions.SchemaError, match="data type mismatch"):
+        combine_processed_data(dirs, tmp_path / "out")
+
+
+@pytest.mark.parametrize(
+    "dtype, big, exact",
+    [
+        (pl.Int64, 2**53, True),
+        (pl.Int64, -(2**53), True),
+        (pl.Int64, 2**53 + 1, False),
+        (pl.Int64, -(2**53) - 1, False),
+        (pl.UInt64, 2**63, False),
+    ],
+    ids=["2**53", "-2**53", "2**53+1", "-2**53-1", "uint64-2**63"],
+)
+def test_an_integer_a_float_cannot_hold_exactly_is_refused(
+    inputs, tmp_path, dtype, big, exact
+):
+    """
+    beside an input that stores it as a float, an integer column is read as a
+    Float64, which holds every integer exactly only within ±2**53; past that,
+    combining raises rather than round the integer (2**53 + 1 would become 2**53)
+    """
+    dirs = with_ages(inputs, tmp_path, (pl.Float64, dtype), ((), (big,)))
+    if not exact:
+        with pytest.raises(pl.exceptions.SchemaError, match=rf"{AGE}: .* {big}"):
+            combine_processed_data(dirs, tmp_path / "out")
+        return
+    out = pathlib.Path(combine_processed_data(dirs, tmp_path / "out"))
+    got = read(out, HELD_OUT)[AGE]
+    assert got.dtype == pl.Float64
+    assert int(float(big)) == big and float(big) in got.to_list()
 
 
 def test_parquet_only_in_later_input_is_ignored(inputs, tmp_path):

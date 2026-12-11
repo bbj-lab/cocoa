@@ -26,45 +26,56 @@ def common_number_type(
 ) -> pl.DataType | None:
     """
     the narrowest type that holds every value of each of these numeric types, or
-    None if no 64-bit type does: Float64 if any is a float (though it holds an
-    integer exactly only within ±2**53, which `combined_schema` checks), else an
-    integer type as wide as the widest, signed if any is, and then wider than any
-    unsigned one
+    None if none does: Float64 if any is a float and the rest are integers (though
+    it holds an integer exactly only within ±2**53, which `scan_combined`
+    checks), else an integer type as wide as the widest, signed if any is, and
+    then wider than any unsigned one, of at most 64 bits
     """
-    if not all(t.is_float() or t in SIGNED or t in UNSIGNED for t in dtypes):
-        return None  # a decimal, say, or a 128-bit integer
+    if not all(t.is_float() or t.is_integer() for t in dtypes):
+        return None  # a decimal, say
     if any(t.is_float() for t in dtypes):
         return pl.Float64()
     if all(t in UNSIGNED for t in dtypes):
         return max(dtypes, key=UNSIGNED.index)
+    if not all(t in SIGNED or t in UNSIGNED for t in dtypes):
+        return None  # a 128-bit integer
     i = max(SIGNED.index(t) if t in SIGNED else UNSIGNED.index(t) + 1 for t in dtypes)
     return SIGNED[i]() if i < len(SIGNED) else None  # no Int64 holds a UInt64
 
 
-def combined_schema(
-    paths: collections.abc.Sequence[pathlib.Path],
-) -> dict[str, pl.DataType]:
+def scan_combined(paths: collections.abc.Sequence[pathlib.Path]) -> pl.LazyFrame:
     """
-    the first file's schema, but with each number the files store at different
-    types read at one holding all their values (see `common_number_type`),
-    whichever file comes first; raises a SchemaError rather than read into a
-    Float64 an integer beyond ±2**53, past which it can't hold every integer
+    the files' rows, in order, as one frame at the first file's schema, but with a
+    column a file stores as Null (all nulls) typed by the others, each number the
+    files store at different types read at one that holds all their values (see
+    `common_number_type`) whichever file comes first, and token lists as UInt32
+    (versions <=26.4.0 of tokenizer created Int64 tokens when loaded from json).
+    The scans cast only losslessly, raising a SchemaError where they can't; an
+    integer column read as a float is instead cast after a check that its values
+    lie within ±2**53, past which a Float64 can't hold every integer, and the
+    check raises a SchemaError where they don't
     """
     schemas = [pl.scan_parquet(p).collect_schema() for p in paths]
     schema = dict(schemas[0])
     for k in schema:
-        dtypes = {s[k] for s in schemas if k in s}
-        if len(dtypes) < 2 or not all(t.is_numeric() for t in dtypes):
-            continue
-        common = common_number_type(dtypes)
-        if common is None:
-            continue  # nothing holds them all, so the scan fails, as before
-        schema[k] = common
-        if not common.is_float():
-            continue
-        for p, s in zip(paths, schemas, strict=True):
-            if k not in s or not s[k].is_integer():
-                continue
+        dtypes = {s[k] for s in schemas if k in s and s[k] != pl.Null}
+        if len(dtypes) == 1 and schema[k] == pl.Null:
+            (schema[k],) = dtypes
+        elif len(dtypes) > 1 and all(t.is_numeric() for t in dtypes):
+            common = common_number_type(dtypes)
+            if common is not None:
+                schema[k] = common
+    tk_cols = [k for k in schema if "tokens" in k]
+    schema.update({k: pl.List(pl.Int64) for k in tk_cols})
+
+    frames = []
+    for p, s in zip(paths, schemas, strict=True):
+        as_float = [
+            k
+            for k, t in schema.items()
+            if t.is_float() and k in s and s[k].is_integer()
+        ]
+        for k in as_float:
             lo, hi = (
                 pl.scan_parquet(p)
                 .select(pl.col(k).min().alias("lo"), pl.col(k).max().alias("hi"))
@@ -77,7 +88,19 @@ def combined_schema(
                     f" {hi}, but another file stores it as a float, and a Float64"
                     " holds every integer exactly only within ±2**53"
                 )
-    return schema
+        frames.append(
+            pl.scan_parquet(
+                p,
+                schema={**schema, **{k: s[k] for k in as_float}},
+                cast_options=pl.ScanCastOptions(
+                    integer_cast="upcast", float_cast="upcast"
+                ),
+                missing_columns="insert",
+            ).with_columns(pl.col(k).cast(schema[k]) for k in as_float)
+        )
+    return pl.concat(frames).with_columns(
+        pl.col(k).cast(pl.List(pl.UInt32)) for k in tk_cols
+    )
 
 
 def combine_processed_data(
@@ -141,24 +164,12 @@ def combine_processed_data(
                 .sink_parquet(processed_data_home / f)
             )
         except pl.exceptions.SchemaError:
-            # the inputs disagree on a column's type: versions <=26.4.0 of tokenizer
-            # created Int64 tokens when loaded from json, and sites store a number
-            # differently (age_at_admission is Int32 at one, Int64 at most, and the
-            # Float64 midpoint of an age group at another)
-            schema = combined_schema([d / f for d in input_dirs])
-            tk_cols = [k for k in schema if "tokens" in k]
-            for k in tk_cols:
-                schema[k] = pl.List(pl.Int64)
-            pl.scan_parquet(
-                [d / f for d in input_dirs],
-                schema=schema,
-                cast_options=pl.ScanCastOptions(
-                    integer_cast=["upcast", "allow-float"], float_cast="upcast"
-                ),
-                missing_columns="insert",
+            # the inputs disagree on a column's type: as Int64 or UInt32 tokens, or
+            # as a number sites store differently (age_at_admission is Int32 at one,
+            # Int64 at most, and the Float64 midpoint of an age group at another)
+            scan_combined([d / f for d in input_dirs]).with_row_index(
+                "_idx"
             ).with_columns(
-                [pl.col(k).cast(pl.List(pl.UInt32)) for k in tk_cols]
-            ).with_row_index("_idx").with_columns(
                 pl.col("_idx").hash(seed=42).alias("_rand")  # deterministic shuffle
             ).sort("_rand").drop(["_rand", "_idx"]).sink_parquet(
                 processed_data_home / f

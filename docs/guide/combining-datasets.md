@@ -62,6 +62,10 @@ A few more things to know:
   input stores a float, else the narrowest integer type wide enough for each. If
   there is none, combining fails with a `SchemaError`, as for a `UInt64` beside a
   signed integer, or an integer beyond ±2<sup>53</sup> beside a float, since past
-  that a `Float64` can't hold every integer exactly.
+  that a `Float64` can't hold every integer exactly. Numbers inside lists keep
+  the first input's type, widened only losslessly, so a list of integers beside a
+  list of floats fails as well.
+- A column that an input stores as `Null`, holding only nulls, takes its type
+  from the other inputs.
 - Inputs collated with different `default_timezone` or `default_time_unit` values
   can't be combined; polars fails with a `SchemaError`.

@@ -24,7 +24,8 @@ def combine_processed_data(
     """
     combines processed data from multiple sources into a single new version:
     concatenates each parquet file of the first directory with its namesakes in
-    the others, shuffling rows the same way every run, and writes the first
+    the others, shuffling rows the same way every run and reading a number the
+    inputs store at different types at the widest of them, and writes the first
     directory's tokenizer.yaml, warning where another's differs
     """
     processed_data_home = pathlib.Path(processed_data_home).expanduser().resolve()
@@ -76,17 +77,29 @@ def combine_processed_data(
                 .drop("_idx")
                 .sink_parquet(processed_data_home / f)
             )
-        except (
-            pl.exceptions.SchemaError
-        ):  # versions <=26.4.0 of tokenizer created Int64 tokens when loaded from json
-            schema = dict(pl.scan_parquet(input_dirs[0] / f).collect_schema())
+        except pl.exceptions.SchemaError:
+            # the inputs disagree on a column's type: versions <=26.4.0 of tokenizer
+            # created Int64 tokens when loaded from json, and sites store a number
+            # differently (age_at_admission is Int32 at one, Int64 at most, and the
+            # Float64 midpoint of an age group at another), so a number the inputs
+            # disagree on is read at the widest, whichever input comes first:
+            # Float64 if any stores a float, else Int64
+            schemas = [pl.scan_parquet(d / f).collect_schema() for d in input_dirs]
+            schema = dict(schemas[0])
+            for k in schema:
+                dtypes = {s[k] for s in schemas if k in s}
+                if len(dtypes) > 1 and all(t.is_numeric() for t in dtypes):
+                    floats = any(t.is_float() for t in dtypes)
+                    schema[k] = pl.Float64 if floats else pl.Int64
             tk_cols = [k for k in schema if "tokens" in k]
             for k in tk_cols:
                 schema[k] = pl.List(pl.Int64)
             pl.scan_parquet(
                 [d / f for d in input_dirs],
                 schema=schema,
-                cast_options=pl.ScanCastOptions(integer_cast="upcast"),
+                cast_options=pl.ScanCastOptions(
+                    integer_cast=["upcast", "allow-float"], float_cast="upcast"
+                ),
                 missing_columns="insert",
             ).with_columns(
                 [pl.col(k).cast(pl.List(pl.UInt32)) for k in tk_cols]

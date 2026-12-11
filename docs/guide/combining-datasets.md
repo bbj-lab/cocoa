@@ -56,5 +56,9 @@ A few more things to know:
   error. Likewise, a column only the first input has is filled with nulls for the
   others, but a column only a later input has is an error, so list the input with
   the most columns first.
+- A number the inputs store at different types, such as an `age_at_admission`
+  that one site records as an integer and another as the midpoint of an age
+  group, is combined at the widest of them: `Float64` if any input stores a
+  float, else `Int64`.
 - Inputs collated with different `default_timezone` or `default_time_unit` values
   can't be combined; polars fails with a `SchemaError`.

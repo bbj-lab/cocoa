@@ -341,6 +341,46 @@ def test_legacy_int64_tokens_are_upcast(inputs, tmp_path, legacy):
     assert canon(got).equals(canon(want))
 
 
+@pytest.mark.parametrize(
+    "dtypes, widest",
+    [
+        ((pl.Float64, pl.Int64), pl.Float64),
+        ((pl.Int64, pl.Float64), pl.Float64),
+        ((pl.Int64, pl.Int32), pl.Int64),
+        ((pl.Int32, pl.Int64), pl.Int64),
+    ],
+    ids=["float-first", "float-later", "narrower-later", "narrower-first"],
+)
+def test_a_number_stored_at_different_types_combines_at_the_widest(
+    inputs, tmp_path, dtypes, widest
+):
+    """
+    sites store age_at_admission differently: Int32 at one, Int64 at most, and
+    the Float64 midpoint of an age group at another; whichever input comes
+    first, the combined column takes the widest type and every value survives
+    """
+    name, col = "held_out_for_inference.parquet", "age_at_admission"
+    dirs = []
+    for d, n, dtype in zip(inputs, ("a", "b"), dtypes, strict=True):
+        dirs.append(copy_processed(d, tmp_path / n))
+        df = read(d, name).with_columns(pl.col(col).floor() + 0.5)  # fractional
+        df.with_columns(pl.col(col).cast(dtype)).write_parquet(dirs[-1] / name)
+    assert [read(d, name).schema[col] for d in dirs] == list(dtypes)
+    with pytest.raises(pl.exceptions.SchemaError):  # the plain scan cannot do it
+        pl.scan_parquet([d / name for d in dirs], missing_columns="insert").collect()
+
+    out = pathlib.Path(combine_processed_data(dirs, tmp_path / "out"))
+    got = read(out, name)
+    assert got.schema[col] == widest
+    want = pl.concat(
+        [read(d, name).with_columns(pl.col(col).cast(widest)) for d in dirs]
+    )
+    assert got.height == want.height > 0
+    assert canon(got).equals(canon(want))
+    if widest == pl.Float64:  # the float input's fractions survive
+        assert (got[col] % 1 == 0.5).any()
+
+
 def test_parquet_only_in_later_input_is_ignored(inputs, tmp_path):
     a, b = inputs
     b2 = copy_processed(b, tmp_path / "b2")

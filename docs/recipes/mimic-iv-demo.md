@@ -241,6 +241,6 @@ Lanes can be displayed interactively:
   [🦜 cotorra](https://pypi.org/project/cotorra/).
 
 [^1]:
-    A. Johnson, L. Bulgarelli, T. Pollard, S. Horng, L. A. Celi, & R. Mark,
-    [MIMIC-IV Clinical Database Demo (version 2.2)](https://doi.org/10.13026/dp1f-ex47),
-    PhysioNet (2023), RRID:SCR_007345
+    Johnson, A., Bulgarelli, L., Pollard, T., Horng, S., Celi, L. A., & Mark, R.
+    (2023). _MIMIC-IV Clinical Database Demo_ (Version 2.2) \[Data set\].
+    PhysioNet. RRID:SCR_007345. <https://doi.org/10.13026/dp1f-ex47>

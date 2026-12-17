@@ -35,7 +35,7 @@
     name            = "cocoa-tokenizer"
     readme          = { file = "README.md", content-type = "text/markdown" }
     requires-python = ">=3.11"
-    version         = "26.12.0"
+    version         = "26.12.1"
 
     [project.scripts]
         cocoa = "cocoa.cli:main"
